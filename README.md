@@ -6,6 +6,10 @@ A new game inspired by arcade classics.
 
 Early concept stage. The game idea, target platform and technology are all still undecided.
 
+## Documentation
+
+- [Game concepts](docs/game-concepts.md): candidate ideas, how they compare, and how we'll choose
+
 ## To decide
 
 - **Concept:** which classics inspire it, and what makes it different
