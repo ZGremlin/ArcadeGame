@@ -30,8 +30,8 @@
   MR.Score = Score;
 
   // One marble run: movement plus score, always advanced together.
-  function Run(tower) {
-    this.world = new MR.World(tower);
+  function Run(tower, level) {
+    this.world = new MR.World(tower, level);
     this.score = new Score();
   }
   Run.prototype.step = function (pressed) {

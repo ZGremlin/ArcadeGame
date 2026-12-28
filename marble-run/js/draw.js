@@ -10,6 +10,7 @@
     this.scale = 0; this.layerScale = 1; this.dirty = true; this.skip = null;
     this.time = 0; this.live = {};    // per-piece animation: spin, recoil and so on
     this.trail = []; this.pops = []; this.sparks = [];
+    this.last = [];                   // everywhere the most recent marble went
   }
 
   Scene.prototype.resize = function (scale) {
@@ -37,13 +38,13 @@
     b.stroke();
   };
   // Parts that don't move during a run are repainted only when the tower changes.
-  Scene.prototype.paintStill = function (tower, skip) {
+  Scene.prototype.paintStill = function (tower, skip, level) {
     var s = this.layerScale, b = this.back.getContext('2d'), f = this.front.getContext('2d');
     b.setTransform(1, 0, 0, 1, 0, 0); b.drawImage(this.page, 0, 0);
     b.setTransform(s, 0, 0, s, 0, 0); f.setTransform(s, 0, 0, s, 0, 0);
     f.clearRect(0, 0, C.WIDTH, C.HEIGHT);
-    MR.art.start.behind(b); MR.art.start.front(f);
-    MR.art.cup.behind(b); MR.art.cup.front(f);
+    MR.art.start.behind(b, level.start); MR.art.start.front(f, level.start);
+    MR.art.cup.behind(b, level.cup); MR.art.cup.front(f, level.cup);
     tower.pieces.forEach(function (p) {
       var art = MR.art[p.type];
       if (p.id === skip) return;
@@ -56,7 +57,8 @@
   Scene.prototype.piece = function (id) {
     return this.live[id] || (this.live[id] = { angle: 0, rate: 0, kick: 0 });
   };
-  Scene.prototype.startRun = function () { this.trail = []; this.pops = []; this.sparks = []; };
+  Scene.prototype.clearEffects = function () { this.trail = []; this.pops = []; this.sparks = []; };
+  Scene.prototype.startRun = function () { this.clearEffects(); this.last = []; };
 
   // Called after every movement step so nothing is missed on a slow screen.
   Scene.prototype.watch = function (run, news) {
@@ -66,6 +68,7 @@
       if (this.trail.length > 22) this.trail.shift();
     }
     if (run.world.held) this.trail.length = 0;
+    if (run.world.tick % 5 === 0 || run.world.ending) this.last.push(run.world.held ? null : { x: m.x, y: m.y });
     run.world.events.forEach(function (e) {
       if (e.kind === 'knock') self.piece(e.piece.id).rate = (e.piece.flip ? -1 : 1) * 24;
       if (e.kind === 'launch') self.piece(e.piece.id).kick = 1;
@@ -74,7 +77,7 @@
         self.sparks.push({ x: e.x, y: e.y, age: 0, life: 0.28, look: e.kind === 'launch' && e.piece.type !== 'cannon' ? 'big' : 'small' });
       }
       if (e.kind === 'end' && run.world.ending === 'cup') {
-        self.sparks.push({ x: C.CUP.x * G, y: C.CUP.y * G - 6, age: 0, life: 1.1, look: 'party' });
+        self.sparks.push({ x: run.world.level.cup.x * G, y: run.world.level.cup.y * G - 6, age: 0, life: 1.1, look: 'party' });
       }
     });
     news.forEach(function (n) { self.pops.push({ text: n.text, x: n.x, y: n.y - 26, age: 0, big: n.big }); });
@@ -87,16 +90,17 @@
     }
   };
 
-  // view: { tower, run, marble, mode, camera, path, handles, ghost, skip, selected, spot, seconds }
+  // view: { tower, level, run, marble, mode, camera, path, handles, ghost, skip, selected, spot, seconds }
   Scene.prototype.draw = function (view) {
     var ctx = this.ctx, s = this.scale, dt = view.seconds, self = this, run = view.run, cam = view.camera;
     this.time += dt;
     var skip = view.skip || null;
-    if (this.dirty || skip !== this.skip) this.paintStill(view.tower, skip);
+    if (this.dirty || skip !== this.skip) this.paintStill(view.tower, skip, view.level);
     var z = s * cam.zoom;
     ctx.setTransform(z, 0, 0, z, this.canvas.width / 2 - cam.x * z, this.canvas.height / 2 - cam.y * z);
     ctx.drawImage(this.back, 0, 0, C.WIDTH, C.HEIGHT);
 
+    if (view.mode !== 'running') this.drawLast();
     if (view.spot) this.drawSpot(view.spot);
     if (view.path) this.drawPath(view.path);
     if (view.mode === 'running') this.drawTrail();
@@ -122,6 +126,21 @@
     if (view.ghost) this.drawGhost(view.ghost);
     (view.handles || []).forEach(function (h) { self.drawHandle(h); });
     this.drawSparks(dt); this.drawPops(dt);
+  };
+
+  Scene.prototype.drawLast = function () { // a pale line showing where the last marble went
+    var ctx = this.ctx, down = false, end = this.last[this.last.length - 1];
+    if (!end) return;
+    ctx.save(); ctx.strokeStyle = 'rgba(22,131,230,0.34)'; ctx.lineWidth = 4; ctx.lineCap = ctx.lineJoin = 'round'; ctx.beginPath();
+    this.last.forEach(function (p) {
+      if (!p) { down = false; return; }
+      if (down) ctx.lineTo(p.x, p.y); else ctx.moveTo(p.x, p.y);
+      down = true;
+    });
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(22,131,230,0.6)'; ctx.lineWidth = 3;   // and a small cross where it ended
+    ctx.beginPath(); ctx.moveTo(end.x - 6, end.y - 6); ctx.lineTo(end.x + 6, end.y + 6); ctx.moveTo(end.x + 6, end.y - 6); ctx.lineTo(end.x - 6, end.y + 6);
+    ctx.stroke(); ctx.restore();
   };
 
   Scene.prototype.drawSpot = function (q) { // where a click would start a new piece

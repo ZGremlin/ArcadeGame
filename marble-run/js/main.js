@@ -6,18 +6,20 @@
   function number(n) { return Math.round(n).toLocaleString('en-US'); }
 
   var scene = new MR.Scene($('board')), camera = new MR.Camera(), sound = new MR.Sound(MR.storage.loadMute());
-  var builder = new MR.Builder(MR.storage.loadTower() || MR.starterTower());
-  var best = MR.storage.loadBest(), tests = MR.storage.loadTests();
+  var level = MR.storage.loadPlace();
+  function savedTower() { return MR.storage.loadTower(level) || MR.freshTower(level); }
+  var builder = new MR.Builder(savedTower(), level);
+  var best = MR.storage.loadBest(level), stars = 0, tests = MR.storage.loadTests();
   var mode = 'ready';             // 'ready' | 'running' | 'done'
   var practice = false;           // is this run a TEST?
   var run = null, clock = new MR.Clock(), flipWaiting = false, path = null, cardWaiting = false;
   var marble = { x: 0, y: 0, roll: 0 }, before = { x: 0, y: 0 };
   var message = '', messageUntil = 0;
 
-  function parkMarble() { marble.x = before.x = C.START.x * C.CELL; marble.y = before.y = C.START.y * C.CELL; marble.roll = 0; }
+  function parkMarble() { marble.x = before.x = level.start.x * C.CELL; marble.y = before.y = level.start.y * C.CELL; marble.roll = 0; }
   function replan() {
     var c = builder.tower.pieces.filter(function (p) { return p.type === 'cannon'; })[0];
-    path = c ? MR.cannonPath(builder.tower, c) : null;
+    path = c ? MR.cannonPath(builder.tower, c, level) : null;
   }
 
   // ---- Words and numbers on screen ----
@@ -34,11 +36,13 @@
     if (mode === 'running') {
       return builder.tower.pieces.some(function (p) { return p.type === 'flipper'; }) ? 'Press Space to swing the flipper' : '';
     }
+    if (mode === 'ready' && !builder.tower.pieces.length) return 'Build a way from the start to the cup with the pieces below';
     return mode === 'ready' ? 'Click an empty square to add a piece, or click a piece to change it' : '';
   }
   function showMode() {
     var busy = mode === 'running', i, dots = $('test').querySelectorAll('i');
     $('drop').disabled = busy; $('test').disabled = busy || tests <= 0; $('stop').disabled = !busy; $('starter').disabled = busy;
+    Array.prototype.forEach.call($('levels').children, function (b) { b.disabled = busy; });
     for (i = 0; i < dots.length; i++) dots[i].className = i < tests ? 'full' : '';
     $('test').title = tests > 0 ? 'Practice run without a score. ' + tests + ' left' : 'No tests left. DROP refills them';
     controls.refresh();
@@ -47,6 +51,13 @@
   function showCard() {
     var s = run.score, won = run.world.ending === 'cup';
     cardWaiting = false;
+    var next = MR.levels[MR.levels.indexOf(level) + 1], goal = '';
+    if (level.targets && !practice) {
+      goal = stars === 3 ? 'All three stars!' : stars ? number(level.targets[stars - 1]) + ' earns ' + (stars + 1) + ' stars' : 'Reach the cup for your first star';
+    }
+    $('result-stars').innerHTML = level.targets && !practice ? starRow(stars) : '';
+    $('result-goal').textContent = goal;
+    $('result-next').hidden = !(stars && next && !practice);
     $('result-title').textContent = (practice ? 'Practice: ' : '') + ENDINGS[run.world.ending];
     if (practice) {
       $('result-sum').textContent = ''; $('result-score').textContent = '';
@@ -65,14 +76,16 @@
     if (mode === 'running') return;
     practice = asPractice;
     if (practice) { tests--; MR.storage.saveTests(tests); }
-    run = new MR.Run(builder.tower); clock = new MR.Clock(); flipWaiting = false; record = false;
+    run = new MR.Run(builder.tower, level); stars = 0; clock = new MR.Clock(); flipWaiting = false; record = false;
     parkMarble(); scene.startRun(); hideCard(); message = '';
     mode = 'running'; showMode(); showScore(); sound.start();
   }
   function finish() {
     if (!practice) {
       record = run.score.final > best;
-      if (record) { best = run.score.final; MR.storage.saveBest(best); }
+      if (record) { best = run.score.final; MR.storage.saveBest(level, best); }
+      stars = MR.starsFor(level, run.world.ending, run.score.final);
+      if (stars > MR.storage.loadStars(level)) { MR.storage.saveStars(level, stars); showLevels(); }
       tests = C.TESTS; MR.storage.saveTests(tests);
     }
     mode = 'done'; cardWaiting = true;
@@ -90,10 +103,13 @@
     test: function () { if (tests > 0) begin(true); },
     stop: function () {
       if (mode !== 'running') return;
-      sound.roll(0); clear(); scene.startRun(); game.say('Stopped. That run doesn\u2019t count.');
+      sound.roll(0); clear(); scene.clearEffects(); game.say('Stopped. That run doesn\u2019t count.');
     },
     flip: function () { if (mode === 'running') flipWaiting = true; },
-    starter: function () { builder.replace(MR.starterTower()); game.say('Starter tower is back. Undo brings yours back.'); },
+    starter: function () {
+      builder.replace(MR.freshTower(level));
+      game.say(level.targets ? 'Cleared. Undo brings your pieces back.' : 'Starter tower is back. Undo brings yours back.');
+    },
     mute: function () { sound.setMuted(!sound.muted); MR.storage.saveMute(sound.muted); showMute(); }
   };
   function showMute() {
@@ -103,7 +119,42 @@
   }
   function carrying() { return !!(controls && controls.view().ghost); }
 
+  // ---- Levels ----
+  function star(full) {
+    return '<svg class="star' + (full ? ' full' : '') + '" viewBox="0 0 32 32" aria-hidden="true"><path d="m16 3 4 9 9.5 1-7 6.5 2 9.5L16 24l-8.5 5 2-9.5-7-6.5L12 12z"/></svg>';
+  }
+  function starRow(n) { return star(n > 0) + star(n > 1) + star(n > 2); }
+  function showLevels() {
+    MR.levels.forEach(function (l, i) {
+      var b = $('levels').children[i], got = MR.storage.loadStars(l);
+      b.innerHTML = '<span></span>' + (l.targets ? '<span class="stars">' + starRow(got) + '</span>' : '');
+      b.firstChild.textContent = (i ? i + '. ' : '') + l.name;
+      b.setAttribute('aria-pressed', String(l === level));
+      if (l.targets) b.title = got + ' of 3 stars';
+    });
+    $('targets').innerHTML = level.targets ? [null].concat(level.targets).map(function (t, i) {
+      return '<span>' + star(true).repeat(i + 1) + ' ' + (t ? number(t) : 'cup') + '</span>';
+    }).join('') : '';
+    $('starter').innerHTML = level.targets ? 'Clear<br>all' : 'Starter<br>tower';
+    $('starter').title = level.targets ? 'Take every piece off the page' : 'Put the starter tower back';
+  }
+  function visit(l) {
+    if (mode === 'running' || l === level) return;
+    controls.cancel(); MR.storage.saveTower(level, builder.tower);
+    level = l; MR.storage.savePlace(level); best = MR.storage.loadBest(level);
+    builder.open(savedTower(), level);
+    scene.startRun(); scene.towerChanged(); message = ''; replan(); showLevels(); clear();
+  }
+
   // ---- Page set-up ----
+  MR.levels.forEach(function (l) {
+    var b = document.createElement('button'); b.type = 'button';
+    b.addEventListener('click', function (e) { if (e.detail) b.blur(); sound.wake(); visit(l); });
+    $('levels').appendChild(b);
+  });
+  $('result-next').addEventListener('click', function (e) {
+    e.stopPropagation(); visit(MR.levels[MR.levels.indexOf(level) + 1]);
+  });
   function pieceButton(type, w, h) {
     var b = document.createElement('button'), label = document.createElement('span'), count = document.createElement('b');
     b.type = 'button'; label.textContent = MR.pieceTypes[type].label + ' ';
@@ -118,14 +169,14 @@
   });
   var controls = new MR.Controls(game, parts);
   builder.onChange = function () {
-    if (!builder.heldBack) MR.storage.saveTower(builder.tower);
+    if (!builder.heldBack) MR.storage.saveTower(level, builder.tower);
     scene.towerChanged(); replan(); controls.refresh();
   };
   $('result').addEventListener('click', game.touched);
 
-  // Fit the page: the 1280 x 720 play area plus the strip of buttons below it.
+  // Fit the page: the 1280 x 720 play area with the level tabs above and the buttons below.
   function fit() {
-    var s = Math.min(root.innerWidth / 1280, root.innerHeight / 812);
+    var s = Math.min(root.innerWidth / 1280, root.innerHeight / 860);
     $('stage').style.transform = 'translate(-50%, -50%) scale(' + s + ')';
     scene.resize(Math.max(0.5, Math.min(2.5, s * (root.devicePixelRatio || 1))));
   }
@@ -161,7 +212,7 @@
     if (text !== lastHint) { $('hint').textContent = lastHint = text; }
 
     var view = controls.view();
-    view.tower = builder.tower; view.run = run; view.marble = marble; view.mode = mode; view.camera = camera; view.seconds = seconds;
+    view.tower = builder.tower; view.level = level; view.run = run; view.marble = marble; view.mode = mode; view.camera = camera; view.seconds = seconds;
     view.path = mode !== 'running' && !(view.ghost && view.ghost.piece.type === 'cannon') ? path : null;
     scene.draw(view);
     root.requestAnimationFrame(frame);
@@ -169,7 +220,7 @@
 
   root.addEventListener('resize', fit);
   document.addEventListener('visibilitychange', function () { if (document.hidden) sound.roll(0); });
-  parkMarble(); replan(); showMute(); showMode(); showScore(); fit();
+  parkMarble(); replan(); showMute(); showLevels(); showMode(); showScore(); fit();
   if (document.fonts && document.fonts.load) { // repaint once the lettering is ready
     document.fonts.load('20px "Marble Hand"').then(function () { scene.towerChanged(); }, function () {});
   }

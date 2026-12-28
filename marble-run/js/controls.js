@@ -86,6 +86,7 @@
       }
       if (!spot || !free) { spot = null; el.addMenu.hidden = true; }
       TYPES.forEach(function (t) {
+        el.tray[t].button.hidden = el.add[t].button.hidden = !builder.level.supply[t];
         var left = builder.left(t) - (carry && carry.from === null && carry.piece.type === t ? 1 : 0);
         el.tray[t].count.textContent = '\u00d7' + left;
         el.tray[t].button.disabled = left <= 0 || game.running();
@@ -133,7 +134,7 @@
       }
       if (!c.ok) {
         sound.refuse();
-        if (!c.click) letGo();
+        if (!c.click) { letGo(); if (c.from !== null) select(c.from); }
         game.say('No room there');
         return;
       }

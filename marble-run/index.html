@@ -4,16 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Marble Run</title>
-<meta name="claude:search" content="A hand-drawn marble run building game. Place ramps, pinwheels, springs, a cannon and a flipper on a grid, then drop a glass-blue marble and score as it runs to the cup. Has practice tests, undo, a follow camera and sound. Watercolour and ink on cream paper, similar to a Rube Goldberg machine or pinball.">
+<meta name="claude:search" content="A hand-drawn marble run building game. Place ramps, pinwheels, springs, a cannon and a flipper on a grid, then drop a glass-blue marble and score as it runs to the cup. Has three levels with stars, a free build mode, practice tests, undo, a follow camera and sound. Watercolour and ink on cream paper, similar to a Rube Goldberg machine or pinball.">
 <link rel="stylesheet" href="css/font.css">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
 <div id="stage">
+  <div id="levels" role="group" aria-label="Levels"></div>
+  <div id="play">
   <canvas id="board" aria-label="Marble run play area"></canvas>
   <div id="score">
     <div class="live"><span id="points">0</span><span id="times">×1</span></div>
     <div class="best">best <span id="best">0</span></div>
+    <div id="targets"></div>
   </div>
   <p id="hint" role="status"></p>
   <div id="piece-menu" class="menu" hidden>
@@ -26,9 +29,13 @@
   <div id="add-menu" class="menu pieces" hidden></div>
   <div id="result" role="status">
     <div id="result-title"></div>
+    <div id="result-stars"></div>
     <div id="result-sum"></div>
     <div id="result-score"></div>
     <div id="result-note"></div>
+    <div id="result-goal"></div>
+    <button id="result-next" type="button" hidden>Next level</button>
+  </div>
   </div>
   <div id="bar">
     <button id="drop" type="button" title="A scored run">DROP</button>
@@ -42,6 +49,7 @@
   </div>
 </div>
 <script src="js/config.js"></script>
+<script src="js/levels.js"></script>
 <script src="js/pieces.js"></script>
 <script src="js/physics.js"></script>
 <script src="js/scoring.js"></script>

@@ -24,9 +24,11 @@
     CANNON_PAUSE: 0.4,
     CANNON_MIN_SPEED: 350, CANNON_SPEED_STEP: 45, CANNON_MAX_POWER: 20, CANNON_ANGLE_STEP: 2,
     FLIPPER_LEN: 84, FLIPPER_R: 8,
-    FLIPPER_REST: 20, FLIPPER_SWING: 55,          // degrees: resting droop, total swing
-    FLIPPER_UP_SPEED: 10, FLIPPER_DOWN_SPEED: 5,  // radians per second
-    FLIPPER_HOLD: 0.12,
+    FLIPPER_REST: 14, FLIPPER_SWING: 50,          // degrees: resting droop, total swing
+    FLIPPER_UP_SPEED: 7, FLIPPER_DOWN_SPEED: 5,   // radians per second
+    FLIPPER_LAUNCH: 640,                          // same strength wherever the marble is on the arm...
+    FLIPPER_LEAN_HINGE: 0.1, FLIPPER_LEAN_TIP: -0.1, // ...but its spot decides the lean, forward to back
+    FLIPPER_HOLD: 0.25,       // stays up this long, so a slightly early press still works
 
     // Run endings
     TESTS: 3,               // practice runs, refilled by each DROP
@@ -37,11 +39,7 @@
     PX_PER_POINT: 10, PIECE_BONUS: 250,
 
     // Camera
-    FOLLOW_ZOOM: 1.5,
-
-    // Fixed points, in grid squares
-    START: { x: 2, y: 1 },
-    CUP: { x: 29, y: 14 }
+    FOLLOW_ZOOM: 1.5
   };
 
   // Our own sine and cosine. Browsers are allowed to round these slightly

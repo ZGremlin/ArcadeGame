@@ -28,7 +28,7 @@
 
   MR.pieceTypes = {
     ramp: { // { x, y, w, h, flip } : (x,y) is the high end
-      label: 'Ramp', supply: 6, launches: 0,
+      label: 'Ramp', launches: 0,
       bars: function (p) {
         var dx = p.flip ? -p.w : p.w;
         return [bar(p.x * G, p.y * G, (p.x + dx) * G, (p.y + p.h) * G, C.RAMP_R)];
@@ -37,7 +37,7 @@
     },
 
     pinwheel: { // { x, y, flip } : turns clockwise, or the other way when flipped
-      label: 'Pinwheel', supply: 2, launches: 0, multiplier: 1,
+      label: 'Pinwheel', launches: 0, multiplier: 1,
       bars: function (p) { return [bar(p.x * G, p.y * G, p.x * G, p.y * G, C.WHEEL_R)]; },
       hit: function (world, body, c) {
         // Whatever side is hit, throw the marble the way the wheel turns.
@@ -56,7 +56,7 @@
     },
 
     spring: { // { x, y, tilt } : (x,y) is the middle of its base
-      label: 'Spring', supply: 2, launches: C.LAUNCHES,
+      label: 'Spring', launches: C.LAUNCHES,
       bars: function (p) {
         var s = MR.sin(MR.rad(p.tilt)), c = MR.cos(MR.rad(p.tilt)), X = p.x * G, Y = p.y * G;
         function at(x, y) { return { x: X + x * c - y * s, y: Y + x * s + y * c }; }
@@ -82,7 +82,7 @@
     },
 
     cannon: { // { x, y, angle, power } : (x,y) is the pivot
-      label: 'Cannon', supply: 1, launches: C.LAUNCHES,
+      label: 'Cannon', launches: C.LAUNCHES,
       bars: function (p) {
         var d = MR.cannonAim(p), X = p.x * G, Y = p.y * G;
         return [
@@ -99,30 +99,44 @@
     },
 
     flipper: { // { x, y, flip } : (x,y) is the pivot; points right, or left when flipped
-      label: 'Flipper', supply: 1, launches: C.LAUNCHES,
+      label: 'Flipper', launches: C.LAUNCHES,
       bars: function (p, swing) { // swing: 0 = resting, 1 = fully up
         var a = MR.rad(C.FLIPPER_REST - C.FLIPPER_SWING * (swing || 0));
-        var X = p.x * G, Y = p.y * G, d = p.flip ? -1 : 1;
+        var X = p.x * G, Y = p.y * G + 3, d = p.flip ? -1 : 1; // 3 lower, so a ramp joins it with no bump
         return [
           bar(X, Y, X + MR.cos(a) * C.FLIPPER_LEN * d, Y + MR.sin(a) * C.FLIPPER_LEN, C.FLIPPER_R, 'arm'),
-          bar(X, Y + 6, X, Y + 28, 8)
+          bar(X, Y + 6, X, Y + 25, 8)
         ];
       },
-      bounce: 0.2
+      bounce: 0.2,
+      hit: function (world, body, c) {
+        if ((body.swingMode !== 'up' && body.swingMode !== 'hold') || c.bar.name !== 'arm' || c.ny > 0) return false;
+        var m = world.marble;
+        // One swing is one hit: don't clip a marble that is already on its way.
+        if (body.swingUsed) return m.vx * c.nx + m.vy * c.ny >= 0;
+        var d = body.piece.flip ? -1 : 1;
+        var ex = c.px - c.bar.ax, ey = c.py - c.bar.ay, along = Math.sqrt(ex * ex + ey * ey) / C.FLIPPER_LEN;
+        var lean = (C.FLIPPER_LEAN_HINGE + (C.FLIPPER_LEAN_TIP - C.FLIPPER_LEAN_HINGE) * along) * d;
+        m.vx = C.FLIPPER_LAUNCH * lean;
+        m.vy = -C.FLIPPER_LAUNCH * Math.sqrt(1 - lean * lean);
+        body.swingUsed = true; body.shots--;
+        world.emit('launch', body, C.FLIPPER_LAUNCH);
+        return true;
+      }
     }
   };
 
-  // The finish cup is fixed, so it is not one of the placeable pieces.
-  MR.cupBars = function () {
-    var x = C.CUP.x * G, y = C.CUP.y * G;
+  // The finish cup belongs to the level, so it is not one of the placeable pieces.
+  MR.cupBars = function (cup) {
+    var x = cup.x * G, y = cup.y * G;
     return [
       bar(x - 66, y, x - 22, y + 44, 4), bar(x + 66, y, x + 22, y + 44, 4),
       bar(x - 22, y + 44, x - 22, y + 92, 4), bar(x + 22, y + 44, x + 22, y + 92, 4),
       bar(x - 34, y + 96, x + 34, y + 96, 5)
     ];
   };
-  MR.inCup = function (x, y) {
-    var cx = C.CUP.x * G, cy = C.CUP.y * G;
+  MR.inCup = function (cup, x, y) {
+    var cx = cup.x * G, cy = cup.y * G;
     return y > cy + 50 && y < cy + 96 && x > cx - 22 && x < cx + 22;
   };
 })(typeof window !== 'undefined' ? window : globalThis);

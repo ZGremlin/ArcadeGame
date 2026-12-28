@@ -158,7 +158,7 @@
       live: function (ctx, p, v) {
         var X = p.x * G, Y = p.y * G, d = p.flip ? -1 : 1, L = C.FLIPPER_LEN;
         ink.shape(ctx, [[X - 7, Y + 4], [X + 7, Y + 4], [X + 13, Y + 36], [X - 13, Y + 36]], '#c9655b', { seed: p.id + 1, w: 2.4, pools: 2 });
-        ctx.save(); ctx.translate(X, Y); ctx.scale(d, 1);
+        ctx.save(); ctx.translate(X, Y + 3); ctx.scale(d, 1);
         ctx.rotate(MR.rad(C.FLIPPER_REST - C.FLIPPER_SWING * (v.swing || 0)));
         var pts = ink.oval(0, 0, 10, 10, Math.PI / 2, Math.PI * 1.5).concat(ink.oval(L, 0, 8, 8, -Math.PI / 2, Math.PI / 2));
         ink.shape(ctx, pts, v.shots > 0 ? COLOR.flipper : '#cdbab0', { seed: p.id + 5, w: 3 });
@@ -172,14 +172,15 @@
     }
   };
 
-  var CX = C.CUP.x * G, CY = C.CUP.y * G;
   MR.art.cup = {
-    behind: function (ctx) {
+    behind: function (ctx, cup) {
+      var CX = cup.x * G, CY = cup.y * G;
       ground(ctx, CX, CY + 101, 62, 2);
       ink.shape(ctx, ink.oval(CX, CY - 1, 70, 13), '#edd092', { seed: 21, w: 2.8 });
       ink.hatch(ctx, CX + 20, CY + 2, 7, -0.6, -4, 7, 5, 4);
     },
-    front: function (ctx) {
+    front: function (ctx, cup) {
+      var CX = cup.x * G, CY = cup.y * G;
       var rim = ink.oval(CX, CY - 1, 70, 13, Math.PI, 0).map(function (q) { return [q[0], q[1]]; });
       var lower = rim.concat([[CX + 68, CY + 6], [CX + 27, CY + 48], [CX + 27, CY + 86], [CX + 40, CY + 92], [CX + 40, CY + 101],
         [CX - 40, CY + 101], [CX - 40, CY + 92], [CX - 27, CY + 86], [CX - 27, CY + 48], [CX - 68, CY + 6]]);
@@ -192,12 +193,12 @@
   };
   // Where the marble starts: a small open chute.
   MR.art.start = {
-    behind: function (ctx) {
-      var x = C.START.x * G, y = C.START.y * G;
+    behind: function (ctx, start) {
+      var x = start.x * G, y = start.y * G;
       ink.shape(ctx, [[x - 20, y - 26], [x + 20, y - 26], [x + 20, y + 14], [x - 20, y + 14]], '#efe3c6', { seed: 31, w: 1.8, pools: 3 });
     },
-    front: function (ctx) {
-      var x = C.START.x * G, y = C.START.y * G;
+    front: function (ctx, start) {
+      var x = start.x * G, y = start.y * G;
       ink.shape(ctx, [[x - 25, y - 28], [x - 17, y - 28], [x - 15, y + 15], [x - 21, y + 15]], '#c9ad7a', { seed: 32, w: 2.4, pools: 2 });
       ink.shape(ctx, [[x + 25, y - 28], [x + 17, y - 28], [x + 15, y + 15], [x + 21, y + 15]], '#c9ad7a', { seed: 33, w: 2.4, pools: 2 });
       ink.text(ctx, 'start', x + 52, y - 8, 21, 'rgba(43,38,34,0.75)');

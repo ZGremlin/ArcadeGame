@@ -57,33 +57,38 @@
     return a.some(function (s) { return b.some(function (t) { return gap(s, t) < -1; }); });
   }
 
-  function cupRoom() {
-    var x = C.CUP.x * G, y = C.CUP.y * G;
-    return MR.cupBars().concat({ ax: x - 66, ay: y, bx: x + 66, by: y, r: 4 });
+  function cupRoom(cup) {
+    var x = cup.x * G, y = cup.y * G;
+    return MR.cupBars(cup).concat({ ax: x - 66, ay: y, bx: x + 66, by: y, r: 4 });
   }
 
   function copy(o) { return JSON.parse(JSON.stringify(o)); }
 
-  function Builder(tower) {
-    this.tower = tower;
-    this.past = []; this.future = [];
-    this.heldBack = null;                 // the tower before a drag that is still going on
+  function Builder(tower, level) {
+    this.open(tower, level);
     this.onChange = function () {};
   }
   var B = Builder.prototype;
 
+  // Start working on another tower, with nothing to undo yet.
+  B.open = function (tower, level) {
+    this.tower = tower; this.level = level || MR.levels[0];
+    this.past = []; this.future = [];
+    this.heldBack = null;                 // the tower before a drag that is still going on
+  };
+
   B.find = function (id) { return this.tower.pieces.filter(function (p) { return p.id === id; })[0] || null; };
   B.left = function (type) {
-    return MR.pieceTypes[type].supply - this.tower.pieces.filter(function (p) { return p.type === type; }).length;
+    return (this.level.supply[type] || 0) - this.tower.pieces.filter(function (p) { return p.type === type; }).length;
   };
 
   // Would this piece fit? A piece never clashes with itself (same id).
   B.fits = function (p) {
-    var bars = room(p), ok = bars.every(function (s) {
+    var bars = room(p), start = this.level.start, ok = bars.every(function (s) {
       return s.ax >= 0 && s.bx >= 0 && s.ax <= C.WIDTH && s.bx <= C.WIDTH && s.ay >= 0 && s.by >= 0 && s.ay <= C.HEIGHT && s.by <= C.HEIGHT &&
-        pointToBar(C.START.x * G, C.START.y * G, s) > C.MARBLE_R + s.r + 2;
+        pointToBar(start.x * G, start.y * G, s) > C.MARBLE_R + s.r + 2;
     });
-    return ok && !cupRoom().some(function (c) { return bars.some(function (s) { return gap(c, s) < -1; }); }) &&
+    return ok && !cupRoom(this.level.cup).some(function (c) { return bars.some(function (s) { return gap(c, s) < -1; }); }) &&
       !this.tower.pieces.some(function (q) { return q.id !== p.id && clash(p, q); });
   };
 
