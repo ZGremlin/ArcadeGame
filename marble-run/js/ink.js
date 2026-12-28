@@ -35,6 +35,23 @@
     return out;
   }
 
+  // The same path with its points a steady distance apart. Sharp turns are kept.
+  function even(path, gap) {
+    var out = [], i, k;
+    path.forEach(function (p, i) {
+      var a = out[out.length - 1], b = path[i + 1];
+      if (!a || !b) { out.push(p); return; }
+      var ux = p.x - a.x, uy = p.y - a.y, vx = b.x - p.x, vy = b.y - p.y, u = Math.hypot(ux, uy), v = Math.hypot(vx, vy);
+      if (u >= gap || (u > 1.5 && v > 1.5 && ux * vx + uy * vy < 0.8 * u * v)) out.push(p);
+    });
+    for (i = out.length - 1; i > 0; i--) {
+      var q = out[i - 1], r = out[i], n = Math.round(Math.hypot(r.x - q.x, r.y - q.y) / gap), extra = [];
+      for (k = 1; k < n; k++) extra.push({ x: q.x + (r.x - q.x) * k / n, y: q.y + (r.y - q.y) * k / n });
+      Array.prototype.splice.apply(out, [i, 0].concat(extra));
+    }
+    return out;
+  }
+
   var ink = MR.ink = {
     LINE: '#2b2622',
     noise: noise,
@@ -47,6 +64,42 @@
       ctx.strokeStyle = o.color || ink.LINE; ctx.lineJoin = ctx.lineCap = 'round';
       trace(ctx, wobble(pts, o.closed, 1.1, rnd), o.closed); ctx.lineWidth = w; ctx.stroke();
       trace(ctx, wobble(pts, o.closed, 2, rnd), o.closed); ctx.lineWidth = w * 0.35; ctx.stroke();
+      ctx.restore();
+    },
+
+    // A pencil line along a path of { x, y } points. Paint it on a see-through sheet:
+    // the grain is made by rubbing tiny specks back out.
+    pencil: function (ctx, path, seed) {
+      var rnd = noise(seed || 21), pts = even(path, 5), i, pass;
+      if (pts.length < 2) return;
+      function drift() { // a slow, smooth sway either side of the true path, never more than 1.2 px
+        var knots = [], k;
+        for (k = 0; k <= pts.length / 9 + 2; k++) knots.push((rnd() - 0.5) * 2.4);
+        return function (n) {
+          var t = n / 9, a = Math.floor(t), f = t - a; f = f * f * (3 - 2 * f);
+          return knots[a] + (knots[a + 1] - knots[a]) * f;
+        };
+      }
+      function stroke(from, to, sx, sy, width, dark) {
+        ctx.beginPath();
+        for (var n = from; n <= to; n++) ctx.lineTo(pts[n].x + sx(n), pts[n].y + sy(n));
+        ctx.lineWidth = width; ctx.strokeStyle = 'rgba(66,66,74,' + dark + ')'; ctx.stroke();
+      }
+      ctx.save(); ctx.lineCap = ctx.lineJoin = 'round';
+      for (pass = 0; pass < 2; pass++) {
+        var sx = drift(), sy = drift();
+        stroke(0, pts.length - 1, sx, sy, pass ? 1.1 : 2, pass ? 0.4 : 0.5);
+        for (i = Math.floor(rnd() * 12); i < pts.length - 4; i += 14 + Math.floor(rnd() * 22)) { // pressing harder here and there
+          stroke(i, Math.min(pts.length - 1, i + 5 + Math.floor(rnd() * 12)), sx, sy, 1.5 + rnd() * 0.9, 0.28);
+        }
+      }
+      ctx.globalCompositeOperation = 'destination-out';
+      pts.forEach(function (p) {
+        for (var n = 0; n < 7; n++) {
+          ctx.globalAlpha = 0.35 + rnd() * 0.5; ctx.beginPath();
+          ctx.arc(p.x + (rnd() - 0.5) * 7, p.y + (rnd() - 0.5) * 7, 0.3 + rnd() * 0.5, 0, TAU); ctx.fill();
+        }
+      });
       ctx.restore();
     },
 

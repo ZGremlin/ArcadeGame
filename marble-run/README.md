@@ -13,7 +13,7 @@
 - **Free build** is the open page with every piece and a starter tower.
 - **Three levels** each have their own start, cup and pieces. Reaching the cup earns one star; the score targets earn two and three. Nothing is locked.
 - Each level opens with one piece placed, so you can DROP right away and build on from there.
-- After a run, a pale blue line shows where the marble went.
+- After a run, a pencil line shows where the marble went.
 
 ## Building
 

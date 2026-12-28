@@ -6,11 +6,12 @@
   function sheet() { return document.createElement('canvas'); }
   function Scene(canvas) {
     this.canvas = canvas; this.ctx = canvas.getContext('2d');
-    this.page = sheet(); this.back = sheet(); this.front = sheet();
+    this.page = sheet(); this.back = sheet(); this.front = sheet(); this.line = sheet();
     this.scale = 0; this.layerScale = 1; this.dirty = true; this.skip = null;
     this.time = 0; this.live = {};    // per-piece animation: spin, recoil and so on
     this.trail = []; this.pops = []; this.sparks = [];
-    this.last = [];                   // everywhere the most recent marble went
+    this.last = [];                   // everywhere the most recent marble went...
+    this.lineDirty = false;           // ...and whether its pencil line needs sketching again
   }
 
   Scene.prototype.resize = function (scale) {
@@ -22,8 +23,9 @@
     [this.page, this.back, this.front].forEach(function (c) {
       c.width = Math.round(C.WIDTH * self.layerScale); c.height = Math.round(C.HEIGHT * self.layerScale);
     });
+    this.line.width = this.canvas.width; this.line.height = this.canvas.height;   // only seen from the usual distance
     this.paintPage();
-    this.dirty = true;
+    this.dirty = this.lineDirty = true;
   };
   Scene.prototype.towerChanged = function () { this.dirty = true; };
 
@@ -58,7 +60,7 @@
     return this.live[id] || (this.live[id] = { angle: 0, rate: 0, kick: 0 });
   };
   Scene.prototype.clearEffects = function () { this.trail = []; this.pops = []; this.sparks = []; };
-  Scene.prototype.startRun = function () { this.clearEffects(); this.last = []; };
+  Scene.prototype.startRun = function () { this.clearEffects(); this.last = []; this.lineDirty = true; };
 
   // Called after every movement step so nothing is missed on a slow screen.
   Scene.prototype.watch = function (run, news) {
@@ -68,7 +70,9 @@
       if (this.trail.length > 22) this.trail.shift();
     }
     if (run.world.held) this.trail.length = 0;
-    if (run.world.tick % 5 === 0 || run.world.ending) this.last.push(run.world.held ? null : { x: m.x, y: m.y });
+    if (run.world.tick % 5 === 0 || run.world.ending) {
+      this.last.push(run.world.held ? null : { x: m.x, y: m.y }); this.lineDirty = true;
+    }
     run.world.events.forEach(function (e) {
       if (e.kind === 'knock') self.piece(e.piece.id).rate = (e.piece.flip ? -1 : 1) * 24;
       if (e.kind === 'launch') self.piece(e.piece.id).kick = 1;
@@ -128,19 +132,21 @@
     this.drawSparks(dt); this.drawPops(dt);
   };
 
-  Scene.prototype.drawLast = function () { // a pale line showing where the last marble went
-    var ctx = this.ctx, down = false, end = this.last[this.last.length - 1];
+  // A pencil line showing where the last marble went, and a small cross where it ended.
+  // It is sketched once on its own sheet, not every frame.
+  Scene.prototype.drawLast = function () {
+    if (this.lineDirty) this.paintLast();
+    if (this.last.length) this.ctx.drawImage(this.line, 0, 0, C.WIDTH, C.HEIGHT);
+  };
+  Scene.prototype.paintLast = function () {
+    var s = this.scale, b = this.line.getContext('2d'), end = this.last[this.last.length - 1], parts = [[]];
+    b.setTransform(s, 0, 0, s, 0, 0); b.clearRect(0, 0, C.WIDTH, C.HEIGHT);
+    this.lineDirty = false;
+    this.last.forEach(function (p) { if (p) parts[parts.length - 1].push(p); else parts.push([]); });
+    parts.forEach(function (path, i) { ink.pencil(b, path, 21 + i); });
     if (!end) return;
-    ctx.save(); ctx.strokeStyle = 'rgba(22,131,230,0.34)'; ctx.lineWidth = 4; ctx.lineCap = ctx.lineJoin = 'round'; ctx.beginPath();
-    this.last.forEach(function (p) {
-      if (!p) { down = false; return; }
-      if (down) ctx.lineTo(p.x, p.y); else ctx.moveTo(p.x, p.y);
-      down = true;
-    });
-    ctx.stroke();
-    ctx.strokeStyle = 'rgba(22,131,230,0.6)'; ctx.lineWidth = 3;   // and a small cross where it ended
-    ctx.beginPath(); ctx.moveTo(end.x - 6, end.y - 6); ctx.lineTo(end.x + 6, end.y + 6); ctx.moveTo(end.x + 6, end.y - 6); ctx.lineTo(end.x - 6, end.y + 6);
-    ctx.stroke(); ctx.restore();
+    ink.pencil(b, [{ x: end.x - 7, y: end.y - 6 }, { x: end.x + 6, y: end.y + 7 }], 5);
+    ink.pencil(b, [{ x: end.x + 7, y: end.y - 7 }, { x: end.x - 6, y: end.y + 6 }], 6);
   };
 
   Scene.prototype.drawSpot = function (q) { // where a click would start a new piece

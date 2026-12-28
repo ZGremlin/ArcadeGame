@@ -3,6 +3,12 @@
   'use strict';
   var MR = root.MR;
 
+  // The marble settling in the cup: [when in seconds, pitch, loudness] for each clink.
+  // They get closer together and softer, like a dropped coin. Change these to taste.
+  var SETTLE = [[0, 1480, 0.21], [0.17, 1310, 0.17], [0.31, 1530, 0.14], [0.42, 1360, 0.11],
+                [0.51, 1500, 0.085], [0.58, 1390, 0.065], [0.635, 1450, 0.045]];
+  var TOK = [0.76, 0.26];   // the last low knock: when, and how loud
+
   function Sound(muted) {
     this.muted = muted; this.ac = null; this.lastBump = 0; this.notes = 0;
   }
@@ -47,6 +53,13 @@
     b.connect(f); f.connect(g); g.connect(this.out); b.start(t, 0.3); b.stop(t + length + 0.02);
   };
 
+  // Glass on brass. The three pitches don't make a chord, so it rings without being a tune.
+  S.clink = function (loud, pitch, wait) {
+    this.tone('sine', pitch, pitch * 0.99, 0.11, loud, wait);
+    this.tone('sine', pitch * 2.76, pitch * 2.74, 0.05, loud * 0.35, wait);
+    this.tone('sine', pitch * 0.41, pitch * 0.38, 0.07, loud * 0.5, wait);
+  };
+
   S.start = function () { this.notes = 0; this.tone('triangle', 520, 300, 0.09, 0.25); };
 
   // Plays whatever the movement code reported.
@@ -56,7 +69,7 @@
       if (now - this.lastBump < 0.04) return;
       this.lastBump = now;
       var loud = Math.min(0.45, 0.08 + e.strength / 1600);
-      if (type === 'cup') this.tone('sine', 1250, 1150, 0.22, loud * 0.8);              // glass on brass
+      if (type === 'cup') this.clink(loud * 0.5, 1420);
       else { this.tone('triangle', 260 + e.strength * 0.12, 150, 0.07, loud); this.tone('sine', 1900, 1500, 0.03, loud * 0.4); }
     } else if (e.kind === 'knock') {
       for (i = 0; i < 7; i++) this.tone('square', 900 - i * 40, 700 - i * 40, 0.025, 0.07 * (1 - i / 8), i * (0.03 + i * 0.006));
@@ -78,10 +91,10 @@
   };
   S.finish = function (ending) {
     var self = this;
-    if (ending === 'cup') [523, 659, 784, 1047, 1319].forEach(function (n, i) {
-      self.tone('triangle', n, n, 0.45, 0.24, i * 0.085); self.tone('sine', n * 2, n * 2, 0.3, 0.07, i * 0.085);
-    });
-    else { this.tone('triangle', 330, 300, 0.22, 0.2); this.tone('triangle', 247, 208, 0.4, 0.2, 0.17); }
+    if (ending === 'cup') {
+      SETTLE.forEach(function (c) { self.clink(c[2], c[1], c[0]); });
+      this.tone('sine', 290, 215, 0.24, TOK[1], TOK[0]); this.tone('triangle', 580, 430, 0.07, TOK[1] * 0.3, TOK[0]);
+    } else { this.tone('triangle', 330, 300, 0.22, 0.2); this.tone('triangle', 247, 208, 0.4, 0.2, 0.17); }
   };
   S.place = function () { this.tone('triangle', 340, 230, 0.06, 0.3); this.tone('sine', 1500, 1200, 0.025, 0.08); };
   S.refuse = function () { this.tone('triangle', 150, 120, 0.12, 0.25); };
