@@ -183,12 +183,16 @@ Object.keys(tally).forEach(n => { const t = tally[n];
   const answers = {
     steps: { press: [], pieces: [W(4, 5), R(10, 4, 6, 0, true), R(12, 8, 6, 0), R(22, 9, 6, 0, true)] },
 longshot: { press: [155], pieces: [{ type: 'cannon', x: 22, y: 13, angle: 136, power: 14 }, W(2, 9, true), R(14, 10, 6, 3), { type: 'flipper', x: 22, y: 6, flip: true }, R(7, 4, 3, 2, true)] },
-    bounce: { press: [], pieces: [S(3, 11, 15), S(10, 8, 15), W(18, 3), R(13, 2, 3, 0), R(16, 14, 6, 3, true)] }
+'bounce-up': { press: [], pieces: [S(2, 9, 30), W(8, 4, true), S(8, 10, 15), R(7, 4, 3, 2, true), R(18, 2, 6, 4, true)] }
   };
   MR.levels.slice(1).forEach(l => {
     const a = answers[l.id], b = new MR.Builder({ pieces: [] }, l), legal = a.pieces.every(p => b.add(p)), one = play(b.tower, a.press, 0, l);
     let same = 0; for (let i = 0; i < 100; i++) if (play(b.tower, a.press, i % 2 ? 60 : 0, l).key === one.key) same++;
     check('level "' + l.name + '" has a three-star answer, same score 100 times', legal && same === 100 && MR.starsFor(l, one.ending, one.score) === 3, one.score + ' points');
+  });
+  MR.levels.slice(1).forEach(l => {
+    const b = new MR.Builder(MR.freshTower(l), l), r = play(b.tower, [], 0, l);
+    check('level "' + l.name + '" opens with a legal piece the marble hits, but not solved', b.tower.pieces.length === 1 && b.fits(b.tower.pieces[0]) && r.touched === 1 && r.ending !== 'cup');
   });
   check('stars need the cup', MR.starsFor(MR.levels[1], 'left', 99999) === 0 && MR.starsFor(MR.levels[1], 'cup', 1) === 1);
   const s2 = MR.starterTower(); Object.assign(s2.pieces[5], { x: 21 }); Object.assign(s2.pieces[6], { x: 24, y: 13, angle: 76, power: 4 }); Object.assign(s2.pieces[7], { x: 22, y: 8, flip: true });

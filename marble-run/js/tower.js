@@ -58,7 +58,7 @@
     saveBest: function (level, n) { write(key(level, 'best'), n); },
     loadStars: function (level) { var n = read(key(level, 'stars')); return whole(n, 0, 3) ? n : 0; },
     saveStars: function (level, n) { write(key(level, 'stars'), n); },
-    loadTower: function (level) { var t = read(key(level, 'tower')); return usable(t, level) && !oldStarter(t) ? t : null; },
+    loadTower: function (level) { var t = read(key(level, 'tower')); return usable(t, level) && !oldStarter(t) && (t.pieces.length || !level.opening) ? t : null; },
     saveTower: function (level, t) { write(key(level, 'tower'), t); },
     loadPlace: function () { return MR.level(read(PLACE)); },
     savePlace: function (level) { write(PLACE, level.id); },

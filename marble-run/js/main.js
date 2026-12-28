@@ -36,7 +36,7 @@
     if (mode === 'running') {
       return builder.tower.pieces.some(function (p) { return p.type === 'flipper'; }) ? 'Press Space to swing the flipper' : '';
     }
-    if (mode === 'ready' && !builder.tower.pieces.length) return 'Build a way from the start to the cup with the pieces below';
+    if (mode === 'ready' && level.opening && builder.tower.pieces.length <= level.opening.length) return 'Press DROP to see where the marble goes, then build on from there';
     return mode === 'ready' ? 'Click an empty square to add a piece, or click a piece to change it' : '';
   }
   function showMode() {
@@ -51,12 +51,9 @@
   function showCard() {
     var s = run.score, won = run.world.ending === 'cup';
     cardWaiting = false;
-    var next = MR.levels[MR.levels.indexOf(level) + 1], goal = '';
-    if (level.targets && !practice) {
-      goal = stars === 3 ? 'All three stars!' : stars ? number(level.targets[stars - 1]) + ' earns ' + (stars + 1) + ' stars' : 'Reach the cup for your first star';
-    }
+    var next = MR.levels[MR.levels.indexOf(level) + 1];
     $('result-stars').innerHTML = level.targets && !practice ? starRow(stars) : '';
-    $('result-goal').textContent = goal;
+    $('result-goal').textContent = practice ? '' : MR.tipFor(level, stars, s);
     $('result-next').hidden = !(stars && next && !practice);
     $('result-title').textContent = (practice ? 'Practice: ' : '') + ENDINGS[run.world.ending];
     if (practice) {
@@ -108,7 +105,7 @@
     flip: function () { if (mode === 'running') flipWaiting = true; },
     starter: function () {
       builder.replace(MR.freshTower(level));
-      game.say(level.targets ? 'Cleared. Undo brings your pieces back.' : 'Starter tower is back. Undo brings yours back.');
+      game.say(level.targets ? 'Back to the beginning. Undo brings your pieces back.' : 'Starter tower is back. Undo brings yours back.');
     },
     mute: function () { sound.setMuted(!sound.muted); MR.storage.saveMute(sound.muted); showMute(); }
   };
@@ -135,8 +132,8 @@
     $('targets').innerHTML = level.targets ? [null].concat(level.targets).map(function (t, i) {
       return '<span>' + star(true).repeat(i + 1) + ' ' + (t ? number(t) : 'cup') + '</span>';
     }).join('') : '';
-    $('starter').innerHTML = level.targets ? 'Clear<br>all' : 'Starter<br>tower';
-    $('starter').title = level.targets ? 'Take every piece off the page' : 'Put the starter tower back';
+    $('starter').innerHTML = level.targets ? 'Start<br>over' : 'Starter<br>tower';
+    $('starter').title = level.targets ? 'Put this level back how it began' : 'Put the starter tower back';
   }
   function visit(l) {
     if (mode === 'running' || l === level) return;

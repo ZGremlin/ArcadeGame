@@ -12,6 +12,7 @@
 
 - **Free build** is the open page with every piece and a starter tower.
 - **Three levels** each have their own start, cup and pieces. Reaching the cup earns one star; the score targets earn two and three. Nothing is locked.
+- Each level opens with one piece placed, so you can DROP right away and build on from there.
 - After a run, a pale blue line shows where the marble went.
 
 ## Building
@@ -20,7 +21,7 @@
 - Click a piece to move, rotate, flip or remove it. You can also just drag it. Dropping it on the tray removes it.
 - **Yellow dots** can be dragged: one aims the cannon, and a clicked ramp has one at each end.
 - Keys: **R** rotate, **F** flip, **Delete** remove, **Esc** cancel, **Ctrl+Z** undo, **Ctrl+Y** redo, **M** mute.
-- **Starter tower** (or **Clear all** in a level) starts over. Undo returns yours.
+- **Starter tower** (or **Start over** in a level) goes back to the beginning. Undo returns yours.
 
 Each level's best score, stars and tower are remembered in the browser.
 
@@ -44,5 +45,5 @@ Each level's best score, stars and tower are remembered in the browser.
 
 ## Status
 
-Proof of concept done, plus round 1: three test levels, an easier flipper and the last-run line.
+Proof of concept done, plus round 1: three test levels, an easier flipper and the last-run line. The levels then got an opening piece each, a gentler third level, and a slim result strip that keeps the run in view.
 Next is a playtest with people who haven't seen it.

@@ -51,10 +51,6 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
 #levels .stars { display: flex; gap: 1px; }
 #targets { font-size: 21px; color: #6d6154; display: flex; gap: 14px; justify-content: flex-end; margin-top: 2px; }
 #targets .star { width: 17px; height: 17px; vertical-align: -2px; }
-#result-stars .star { width: 46px; height: 46px; margin: 2px 2px 0; }
-#result-goal { font-size: 24px; color: #6d6154; }
-#result-next { margin-top: 6px; height: 46px; font-size: 27px; background: #1683e6; color: #fff; }
-
 #hint { position: absolute; left: 640px; top: 14px; transform: translateX(-50%); margin: 0; font-size: 25px; white-space: nowrap; color: #5a5046; pointer-events: none;
   text-shadow: 0 0 5px var(--paper), 0 0 5px var(--paper), 0 0 5px var(--paper); }
 .menu { position: absolute; padding: 8px; display: flex; gap: 6px; background: #fdfaf0; border: 3px solid var(--ink); border-radius: 18px 14px 20px 13px / 14px 20px 13px 18px; box-shadow: 3px 5px 0 rgba(43, 38, 34, .6); }
@@ -63,14 +59,18 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
 #piece-menu #remove { background: #f0b3aa; }
 .menu .pieces button, #add-menu button { cursor: pointer; }
 
-#result { position: absolute; left: 640px; top: 24px; width: 350px; margin-left: -175px; padding: 10px 16px 14px; text-align: center; background: #fdfaf0;
-  border: 4px solid var(--ink); border-radius: 26px 18px 30px 16px / 18px 28px 16px 26px; box-shadow: 4px 7px 0 rgba(43, 38, 34, .75);
-  visibility: hidden; opacity: 0; transform: rotate(-1.5deg) scale(.8); cursor: pointer; }
-#result.practice #result-score, #result.practice #result-sum { display: none; }
-#result.show { visibility: visible; opacity: 1; transform: rotate(-1.5deg) scale(1); transition: transform .22s cubic-bezier(.3, 1.6, .5, 1), opacity .12s; }
-#result-title { font-size: 36px; line-height: 1.1; }
-#result-sum { font-size: 27px; color: #6d6154; }
-#result-score { font-size: 66px; line-height: 1; }
+/* A slim strip along the top, so the run and its blue line stay in view. */
+#result { position: absolute; left: 600px; top: 2px; min-height: 76px; padding: 2px 22px; display: flex; align-items: center; gap: 24px; white-space: nowrap; text-align: center;
+  background: #fdfaf0; border: 3.5px solid var(--ink); border-radius: 22px 16px 24px 14px / 16px 24px 14px 22px; box-shadow: 3px 5px 0 rgba(43, 38, 34, .7);
+  visibility: hidden; opacity: 0; transform: translateX(-50%) scale(.85); cursor: pointer; }
+#result.show { visibility: visible; opacity: 1; transform: translateX(-50%) scale(1); transition: transform .22s cubic-bezier(.3, 1.6, .5, 1), opacity .12s; }
+#result.practice #result-points { display: none; }
+#result-title { font-size: 31px; line-height: 1.05; }
+#result-stars .star { width: 30px; height: 30px; margin: 2px 1px 0; }
+#result-sum { font-size: 20px; line-height: 1; color: #6d6154; }
+#result-score { font-size: 48px; line-height: .95; }
 #result.won #result-score { color: #1268ba; }
-#result-note { font-size: 28px; color: #c8432f; }
+#result-note { font-size: 26px; line-height: 1.1; color: #c8432f; }
+#result-goal { font-size: 21px; color: #6d6154; }
+#result-next { height: 48px; font-size: 25px; padding: 0 16px; background: #1683e6; color: #fff; }
 @media (prefers-reduced-motion: reduce) { #result.show { transition: none; } }
