@@ -20,11 +20,6 @@
       this.hiss = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
       var d = this.hiss.getChannelData(0), low = 0;
       for (i = 0; i < d.length; i++) { low += ((rnd() * 2 - 1) - low) * 0.35; d[i] = low * 1.6; }
-      // One endless soft rumble; rolling just turns it up and down.
-      var src = ac.createBufferSource(); src.buffer = this.hiss; src.loop = true;
-      this.rollTone = ac.createBiquadFilter(); this.rollTone.type = 'bandpass'; this.rollTone.Q.value = 0.9;
-      this.rollGain = ac.createGain(); this.rollGain.gain.value = 0;
-      src.connect(this.rollTone); this.rollTone.connect(this.rollGain); this.rollGain.connect(this.out); src.start();
     }
     if (this.ac.state === 'suspended') this.ac.resume().catch(function () {});
   };
@@ -50,14 +45,6 @@
     f.frequency.exponentialRampToValueAtTime(Math.max(60, pitch * 0.25), t + length);
     g.gain.setValueAtTime(loud, t); g.gain.exponentialRampToValueAtTime(0.0001, t + length);
     b.connect(f); f.connect(g); g.connect(this.out); b.start(t, 0.3); b.stop(t + length + 0.02);
-  };
-
-  // speed 0 means not rolling
-  S.roll = function (speed) {
-    if (!this.ac) return;
-    var t = this.ac.currentTime, k = Math.min(1, speed / 600);
-    this.rollGain.gain.setTargetAtTime(speed > 12 ? 0.05 + k * 0.32 : 0, t, 0.035);
-    this.rollTone.frequency.setTargetAtTime(170 + k * 780, t, 0.05);
   };
 
   S.start = function () { this.notes = 0; this.tone('triangle', 520, 300, 0.09, 0.25); };

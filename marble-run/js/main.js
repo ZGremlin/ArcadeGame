@@ -86,7 +86,7 @@
       tests = C.TESTS; MR.storage.saveTests(tests);
     }
     mode = 'done'; cardWaiting = true;
-    sound.roll(0); sound.finish(run.world.ending); showMode(); showScore();
+    sound.finish(run.world.ending); showMode(); showScore();
   }
   function clear() { run = null; practice = false; parkMarble(); hideCard(); mode = 'ready'; showMode(); showScore(); }
 
@@ -100,7 +100,7 @@
     test: function () { if (tests > 0) begin(true); },
     stop: function () {
       if (mode !== 'running') return;
-      sound.roll(0); clear(); scene.clearEffects(); game.say('Stopped. That run doesn\u2019t count.');
+      clear(); scene.clearEffects(); game.say('Stopped. That run doesn\u2019t count.');
     },
     flip: function () { if (mode === 'running') flipWaiting = true; },
     starter: function () {
@@ -196,7 +196,6 @@
       }
       var k = clock.left / C.DT; m = run.world.marble; // blend between two steps for smooth motion
       marble.x = before.x + (m.x - before.x) * k; marble.y = before.y + (m.y - before.y) * k;
-      sound.roll(run.world.touching && !run.world.held ? Math.hypot(m.vx, m.vy) : 0);
       showScore();
       if (run.world.ending) finish();
     }
@@ -216,7 +215,6 @@
   }
 
   root.addEventListener('resize', fit);
-  document.addEventListener('visibilitychange', function () { if (document.hidden) sound.roll(0); });
   parkMarble(); replan(); showMute(); showLevels(); showMode(); showScore(); fit();
   if (document.fonts && document.fonts.load) { // repaint once the lettering is ready
     document.fonts.load('20px "Marble Hand"').then(function () { scene.towerChanged(); }, function () {});
