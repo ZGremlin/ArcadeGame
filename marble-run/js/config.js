@@ -29,11 +29,15 @@
     FLIPPER_HOLD: 0.12,
 
     // Run endings
+    TESTS: 3,               // practice runs, refilled by each DROP
     MAX_TIME: 60,
     STILL_TIME: 1, STILL_DISTANCE: 5,
 
     // Scoring
     PX_PER_POINT: 10, PIECE_BONUS: 250,
+
+    // Camera
+    FOLLOW_ZOOM: 1.5,
 
     // Fixed points, in grid squares
     START: { x: 2, y: 1 },

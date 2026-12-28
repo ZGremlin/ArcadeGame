@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Marble Run</title>
-<meta name="claude:search" content="A hand-drawn marble run game. Drop a glass-blue marble through ramps, pinwheels, a spring, a flipper and a cannon into a cup, press Space to flip it at a bonus wheel, and drag a dot to aim the cannon. Side view, watercolour and ink on cream paper, similar to a Rube Goldberg machine or pinball.">
+<meta name="claude:search" content="A hand-drawn marble run building game. Place ramps, pinwheels, springs, a cannon and a flipper on a grid, then drop a glass-blue marble and score as it runs to the cup. Has practice tests, undo, a follow camera and sound. Watercolour and ink on cream paper, similar to a Rube Goldberg machine or pinball.">
 <link rel="stylesheet" href="css/font.css">
 <link rel="stylesheet" href="css/style.css">
 </head>
@@ -15,6 +15,15 @@
     <div class="live"><span id="points">0</span><span id="times">×1</span></div>
     <div class="best">best <span id="best">0</span></div>
   </div>
+  <p id="hint" role="status"></p>
+  <div id="piece-menu" class="menu" hidden>
+    <button id="move" type="button">Move</button>
+    <button id="turn" type="button" title="R">Rotate</button>
+    <button id="flip" type="button" title="F">Flip</button>
+    <button id="length" type="button">Longer</button>
+    <button id="remove" type="button" title="Delete">Remove</button>
+  </div>
+  <div id="add-menu" class="menu pieces" hidden></div>
   <div id="result" role="status">
     <div id="result-title"></div>
     <div id="result-sum"></div>
@@ -22,10 +31,14 @@
     <div id="result-note"></div>
   </div>
   <div id="bar">
-    <button id="drop" type="button">DROP</button>
+    <button id="drop" type="button" title="A scored run">DROP</button>
+    <button id="test" type="button"><span>TEST</span><span class="dots"><i></i><i></i><i></i></span></button>
     <button id="stop" type="button">STOP</button>
-    <p id="hint"><b>Space</b> swings the flipper while the marble runs.<br>Drag the <b class="dot">yellow dot</b> to aim the cannon, then drop again.</p>
-    <button id="reset" type="button">Starter tower</button>
+    <div id="tray" class="pieces" role="group" aria-label="Pieces left"></div>
+    <button id="undo" class="icon" type="button" title="Undo (Ctrl+Z)" aria-label="Undo"><svg viewBox="0 0 32 32"><path d="M12 6 5 13l7 7M6 13h13c10 0 10 13 0 13h-6"/></svg></button>
+    <button id="redo" class="icon" type="button" title="Redo (Ctrl+Y)" aria-label="Redo"><svg viewBox="0 0 32 32"><path d="m20 6 7 7-7 7M26 13H13C3 13 3 26 13 26h6"/></svg></button>
+    <button id="starter" type="button" title="Put the starter tower back">Starter<br>tower</button>
+    <button id="mute" class="icon" type="button" aria-label="Mute"><svg viewBox="0 0 32 32"><path d="M4 12v8h6l8 7V5l-8 7z"/><path class="waves" d="M22 11c3 3 3 7 0 10M26 7c5 5 5 13 0 18"/><path class="cross" d="m22 12 8 8m0-8-8 8"/></svg></button>
   </div>
 </div>
 <script src="js/config.js"></script>
@@ -33,9 +46,12 @@
 <script src="js/physics.js"></script>
 <script src="js/scoring.js"></script>
 <script src="js/tower.js"></script>
+<script src="js/builder.js"></script>
 <script src="js/ink.js"></script>
 <script src="js/draw-pieces.js"></script>
 <script src="js/draw.js"></script>
+<script src="js/camera.js"></script>
+<script src="js/sound.js"></script>
 <script src="js/controls.js"></script>
 <script src="js/main.js"></script>
 </body>

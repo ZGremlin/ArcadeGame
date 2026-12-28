@@ -115,5 +115,64 @@ Object.keys(tally).forEach(n => { const t = tally[n];
   const src = ['config', 'pieces', 'physics', 'scoring', 'tower'].map(f => fs.readFileSync(path.join(J, f + '.js'), 'utf8')).join('');
   check('no randomness or clock in movement or scoring', !/Math\.random|Date|performance/.test(src));
 }
+// 6. Building
+{
+  require(path.join(J, 'builder.js'));
+  const copy = o => JSON.parse(JSON.stringify(o)), snap = b => JSON.stringify(b.tower);
+  const s = new MR.Builder(MR.starterTower());
+  check('the starter tower follows the building rules', s.tower.pieces.every(p => s.fits(p)));
+  check('a piece can not go on top of another', !s.fits({ id: 99, type: 'spring', x: 21, y: 10, tilt: 0 }) && !s.fits({ id: 99, type: 'ramp', x: 1, y: 3, w: 3, h: 1, flip: false }));
+  check('nothing can block the start or the cup', !s.fits({ id: 99, type: 'ramp', x: 1, y: 1, w: 3, h: 0, flip: false }) && !s.fits({ id: 99, type: 'pinwheel', x: 29, y: 14, flip: false }));
+  check('ramps can join end to end', s.fits({ id: 99, type: 'ramp', x: 7, y: 11, w: 3, h: 0, flip: false }) || s.fits({ id: 99, type: 'ramp', x: 4, y: 12, w: 3, h: 1, flip: true }));
+  const e = new MR.Builder({ pieces: [] }); let added = 0;
+  for (let y = 4; y < 18; y++) for (let x = 0; x < 26; x += 2) Object.keys(MR.pieceTypes).forEach(t => { const f = e.fitNear(t, x, y); if (f && e.add(f)) added++; });
+  check('the supply limits hold (6, 2, 2, 1, 1)', added === 12 && Object.keys(MR.pieceTypes).every(t => e.left(t) === 0), added + ' placed');
+
+  // Random building sessions: every step can be undone and redone exactly, and every
+  // tower that can be built is safe to run.
+  let seed = 12345; const rnd = n => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return Math.floor(seed / 4294967296 * n); };
+  let undoOk = true, legal = true, sameOrder = true, sameSpeed = true, deep = 0, crossed = 0, sag = 0, runs = 0, cups = 0; const ends = {};
+  for (let g = 0; g < 250; g++) {
+    const b = new MR.Builder(g % 3 ? { pieces: [] } : MR.starterTower()), states = [snap(b)], types = Object.keys(MR.pieceTypes);
+    for (let k = 0; k < 40; k++) {
+      const was = snap(b), any = b.tower.pieces[rnd(b.tower.pieces.length || 1)], what = rnd(8);
+      if (what < 4 || !any) { const f = b.fitNear(types[rnd(5)], rnd(33), rnd(19)); if (f) b.add(f); }
+      else if (what === 4) { const t = MR.edits.turns(any); if (t.length) b.change(any.id, t[rnd(t.length)]); }
+      else if (what === 5) b.change(any.id, MR.edits.flip(any));
+      else if (what === 6) b.change(any.id, { x: rnd(33), y: rnd(19) });
+      else if (any.type === 'cannon') b.change(any.id, { angle: rnd(91) * 2, power: rnd(21) });
+      else if (any.type === 'ramp') MR.edits.rampEnd(any, !!rnd(2), rnd(1280), rnd(720)).slice(0, 5).some(o => b.change(any.id, o.to));
+      if (snap(b) !== was) states.push(snap(b));
+    }
+    if (!b.tower.pieces.every(p => b.fits(p)) || types.some(t => b.left(t) < 0)) legal = false;
+    for (let i = states.length - 2; i >= 0; i--) { b.undo(); if (snap(b) !== states[i]) undoOk = false; }
+    if (b.undo()) undoOk = false;
+    for (let i = 1; i < states.length; i++) { b.redo(); if (snap(b) !== states[i]) undoOk = false; }
+    if (b.redo()) undoOk = false;
+
+    const press = [200 + rnd(900), 1200 + rnd(900), 2200 + rnd(1500)], w = new MR.World(b.tower);
+    if (g % 2) { w.marble.vx = rnd(3000) - 1500; w.marble.vy = rnd(1500); }   // half of them start fast
+    while (!w.ending) {
+      const x0 = w.marble.x, y0 = w.marble.y, held = w.held; w.events.length = 0; w.step(press.includes(w.tick + 1));
+      if (held || w.held) continue;
+      w.bodies.forEach(q => { if (q.ignore) { const a = MR.cannonAim(q.piece); sag = Math.max(sag, Math.abs((w.marble.x - q.piece.x * 40) * a.y - (w.marble.y - q.piece.y * 40) * a.x)); return; }
+        q.bars.forEach(z => { if (depth(w.marble, z) > 0.1) deep++; if (crosses(x0, y0, w.marble.x, w.marble.y, z)) crossed++; }); });
+    }
+    runs++; ends[w.ending] = (ends[w.ending] || 0) + 1;
+    const one = play(b.tower, press), mixed = copy(b.tower); mixed.pieces.reverse(); if (play(mixed, press).key !== one.key) sameOrder = false;
+    if (play(b.tower, press, 47).key !== one.key) sameSpeed = false;
+  }
+  check('undo and redo are exact in 250 random building sessions', undoOk);
+  check('random building never breaks the rules', legal);
+  check('marbles never pass through anything in 250 random towers', deep === 0 && crossed === 0 && sag < 5.5, JSON.stringify(ends) + ', barrel wander ' + sag.toFixed(2) + ' px');
+  check('building in a different order gives the same score', sameOrder);
+  check('random towers score the same at another screen speed', sameSpeed);
+
+  // Damaged or old saves
+  const store = {}; globalThis.localStorage = { getItem: k => k in store ? store[k] : null, setItem: (k, v) => { store[k] = v; } };
+  const bad = ['{', 'null', '{"pieces":[{"type":"ramp"}]}', '{"pieces":[{"id":1,"type":"toString","x":1,"y":1}]}', '{"pieces":[{"id":1,"type":"ramp","x":1,"y":1,"w":5,"h":9}]}'];
+  check('a damaged save is ignored', bad.every(v => { store['marble-run.tower.v1'] = v; return MR.storage.loadTower() === null; }));
+  MR.storage.saveTower(e.tower); check('a tower saves and loads unchanged', JSON.stringify(MR.storage.loadTower()) === snap(e));
+}
 console.log(failed ? '\n' + failed + ' FAILED' : '\nAll passed');
 process.exit(failed ? 1 : 0);

@@ -15,7 +15,10 @@
     this.marble = { x: C.START.x * C.CELL, y: C.START.y * C.CELL, vx: 0, vy: 0, spin: 0 };
     this.touching = null;     // last surface touched this tick, for rolling
     this.stillX = this.marble.x; this.stillY = this.marble.y; this.stillTicks = 0;
-    this.bodies = tower.pieces.map(function (p) {
+    // Always in the same order, so it can't matter which piece was placed first.
+    this.bodies = tower.pieces.slice().sort(function (a, b) {
+      return a.x - b.x || a.y - b.y || (a.type < b.type ? -1 : a.type > b.type ? 1 : (a.w - b.w) || (a.h - b.h) || a.flip - b.flip);
+    }).map(function (p) {
       var type = MR.pieceTypes[p.type];
       return {
         piece: p, type: type, bars: type.bars(p, 0), shots: type.launches,
@@ -147,7 +150,9 @@
       this.stillTicks = 0;
       if (--this.holdTicks <= 0) this.fire(this.held);
     } else {
-      m.vy += C.GRAVITY * C.DT;
+      var barrel = null;
+      for (i = 0; i < this.bodies.length; i++) if (this.bodies[i].ignore) barrel = this.bodies[i];
+      if (!barrel) m.vy += C.GRAVITY * C.DT;   // the barrel guides it straight out
       capSpeed(m);
       this.touching = null;
       var x0 = m.x, y0 = m.y, swinging = false;
@@ -182,11 +187,14 @@
         m.vx -= tx * slow; m.vy -= ty * slow;
         m.spin = vt / C.MARBLE_R;
       }
-      for (i = 0; i < this.bodies.length; i++) {
-        var b = this.bodies[i];
-        if (!b.ignore) continue;
-        hit.depth = 0; hit.body = null; overlap(b, m);
-        if (hit.body === null) b.ignore = false;
+      if (barrel && !this.held) {
+        hit.depth = 0; hit.body = null; overlap(barrel, m);
+        var aim = MR.cannonAim(barrel.piece);
+        if (hit.body === null) barrel.ignore = false;
+        else if (m.vx * aim.x + m.vy * aim.y < aim.speed * 0.5) { // something blocked the muzzle
+          barrel.ignore = false;
+          if (barrel.shots > 0) this.hold(barrel); else this.jammed = true;
+        }
       }
     }
     this.checkEnding();
@@ -195,7 +203,8 @@
   World.prototype.checkEnding = function () {
     var m = this.marble, R = C.MARBLE_R;
     if (this.held) return;
-    if (MR.inCup(m.x, m.y)) this.ending = 'cup';
+    if (this.jammed) this.ending = 'stopped';
+    else if (MR.inCup(m.x, m.y)) this.ending = 'cup';
     else if (m.x < -R || m.x > C.WIDTH + R || m.y < -R || m.y > C.HEIGHT + R) this.ending = 'left';
     else {
       var dx = m.x - this.stillX, dy = m.y - this.stillY;
@@ -216,7 +225,7 @@
     w.fire(body); w.events.length = 0;
     for (i = 0; i < 240 * 5 && !w.ending; i++) {
       w.step(false);
-      if (w.events.some(function (e) { return e.kind === 'touch' || e.kind === 'bump'; })) break;
+      if (w.events.some(function (e) { return e.kind === 'touch' || e.kind === 'bump' || e.kind === 'catch'; })) break;
       if (!body.ignore && i % 7 === 0) pts.push({ x: w.marble.x, y: w.marble.y });
     }
     pts.push({ x: w.marble.x, y: w.marble.y });

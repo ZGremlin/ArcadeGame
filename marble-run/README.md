@@ -2,10 +2,21 @@
 
 **To play:** double-click `index.html`. Nothing to install, and no internet needed.
 
-- **DROP** releases the marble. **STOP** ends the run early without a score.
+## Running
+
+- **DROP** is a scored run. **TEST** is practice without a score: 3 of them, refilled each time a DROP finishes.
+- **STOP** ends a run early. A stopped run doesn't count.
 - **Space** swings the flipper while the marble is running.
-- Drag the **yellow dot** to change the cannon's angle and power. The dots show where the shot will go.
-- **Starter tower** puts everything back how it was.
+
+## Building
+
+- Drag a piece up from the tray, or click an empty square and pick one.
+- Click a piece to move, rotate, flip or remove it. You can also just drag it. Dropping it on the tray removes it.
+- **Yellow dots** can be dragged: one aims the cannon, and a clicked ramp has one at each end.
+- Keys: **R** rotate, **F** flip, **Delete** remove, **Esc** cancel, **Ctrl+Z** undo, **Ctrl+Y** redo, **M** mute.
+- **Starter tower** puts the first tower back. Undo returns yours.
+
+The best score, tower, tests left and mute setting are remembered in the browser.
 
 ## Where things are
 
@@ -16,12 +27,14 @@
 | `js/physics.js` | Marble movement |
 | `js/scoring.js` | Points and multiplier |
 | `js/tower.js` | The starter tower, and saving in the browser |
+| `js/builder.js` | Building rules, supply limits, undo and redo |
 | `js/ink.js`, `js/draw-pieces.js`, `js/draw.js` | Drawing |
+| `js/camera.js` | Following the marble |
+| `js/sound.js` | Sounds, all made in code |
 | `js/controls.js` | Mouse, keyboard and buttons |
 | `js/main.js` | Ties it all together |
 | `tests/run-tests.js` | Automatic checks: `node tests/run-tests.js` |
 
 ## Status
 
-Stage 1 is done: movement, all five pieces, starter tower, DROP and scoring.
-Stage 2 is not started: building, practice tests, undo, camera, art polish and sound.
+Both stages of the proof of concept are done.

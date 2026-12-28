@@ -15,6 +15,11 @@
     ctx.save(); ctx.translate(x, y); if (angle) ctx.rotate(angle); fn(); ctx.restore();
   }
 
+  function trace3(ctx, s) { // shade the folded corner
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(14 * s, -9); ctx.lineTo(17 * s, -21); ctx.lineTo(3 * s, -14); ctx.closePath();
+    ctx.fillStyle = 'rgba(60,30,20,0.17)'; ctx.fill();
+  }
+
   // Small marbles showing launches left: filled = still available.
   function shots(ctx, x, y, left) {
     for (var i = 0; i < C.LAUNCHES; i++) {
@@ -32,38 +37,40 @@
     ink.hatch(ctx, x + w * 0.35, y - 1, 9, 0.6, -13, 5, 4, seed);
   }
 
-  function rampFrame(p) { // always described from its left end to its right end
-    var right = p.x + (p.flip ? -p.w : p.w);
-    var a = p.flip ? { x: right * G, y: (p.y + p.h) * G } : { x: p.x * G, y: p.y * G };
-    var b = p.flip ? { x: p.x * G, y: p.y * G } : { x: right * G, y: (p.y + p.h) * G };
-    return { x: a.x, y: a.y, len: Math.hypot(b.x - a.x, b.y - a.y), angle: Math.atan2(b.y - a.y, b.x - a.x) };
+  // Ramps are drawn from the high end to the low end, and mirrored when flipped.
+  function onRamp(ctx, p, fn) {
+    ctx.save(); ctx.translate(p.x * G, p.y * G); ctx.scale(p.flip ? -1 : 1, 1);
+    ctx.rotate(Math.atan2(p.h, p.w)); fn(Math.hypot(p.w, p.h) * G, p.w * 17 + p.h * 5 + 1); ctx.restore();
   }
 
   MR.art = {
     ramp: {
       behind: function (ctx, p) {
-        var f = rampFrame(p), seed = p.id * 13 + 1;
+        var d = p.flip ? -1 : 1;
         [0.16, 0.84].forEach(function (k, i) { // brackets on the wall behind
-          var x = f.x + Math.cos(f.angle) * f.len * k, y = f.y + Math.sin(f.angle) * f.len * k;
-          at(ctx, x, y, 0, function () {
-            ink.shape(ctx, [[-13, 2], [9, 4], [9, 34], [-3, 34], [-3, 20]], COLOR.bracket, { seed: seed + i, w: 2, pools: 2 });
-            ctx.beginPath(); ctx.arc(3, 27, 2, 0, TAU); ctx.strokeStyle = ink.LINE; ctx.lineWidth = 1.2; ctx.stroke();
+          at(ctx, (p.x + d * p.w * k) * G, (p.y + p.h * k) * G, 0, function () {
+            ctx.scale(d, 1);
+            ink.shape(ctx, [[-14, 0], [9, 3], [9, 35], [-3, 35], [-3, 21]], COLOR.bracket, { seed: p.w + i, w: 2.2, pools: 2 });
+            ink.hatch(ctx, -2, 16, 2.6, 2.6, -5, -5, 3, 4 + i);
+            ctx.beginPath(); ctx.arc(3, 28, 2, 0, TAU); ctx.strokeStyle = ink.LINE; ctx.lineWidth = 1.2; ctx.stroke();
           });
         });
-        at(ctx, f.x, f.y, f.angle, function () { // far lip and the inside of the trough
-          var L = f.len;
-          ink.shape(ctx, [[2, -16], [L + 5, -16], [L + 5, -2], [2, -2]], COLOR.rampInside, { seed: seed + 5, w: 2.2 });
-          ink.line(ctx, [[10, -11], [L - 8, -11]], { seed: seed + 6, w: 1 });
+        onRamp(ctx, p, function (L, seed) { // far lip and the inside of the trough
+          ink.shape(ctx, [[3, -18], [L + 7, -18], [L + 7, -2], [3, -2]], COLOR.rampInside, { seed: seed + 5, w: 2.4 });
+          ink.line(ctx, [[8, -13], [L + 2, -13]], { seed: seed + 6, w: 1.2 });
+          ink.hatch(ctx, L * 0.3, -11, 8, 0, -4, 4, 7, seed + 8);
         });
       },
       front: function (ctx, p) {
-        var f = rampFrame(p), seed = p.id * 13 + 1;
-        at(ctx, f.x, f.y, f.angle, function () {
-          var L = f.len;
-          ink.shape(ctx, [[-5, -8], [L + 1, -8], [L + 6, -2], [L + 3, 5], [L - 3, 8], [-3, 8], [-6, 3]], COLOR.ramp, { seed: seed + 9, w: 3 });
-          ink.line(ctx, [[2, -4], [L - 4, -4]], { seed: seed + 3, w: 1, color: 'rgba(43,38,34,0.7)' });
+        onRamp(ctx, p, function (L, seed) {
+          // The rounded, open lower end
+          ink.shape(ctx, [[L - 4, -8], [L + 1, -9], [L + 3, -4], [L + 6, -8], [L + 7, -18], [L + 12, -17], [L + 12, -5], [L + 8, 5], [L + 1, 9], [L - 4, 8]],
+            COLOR.rampInside, { seed: seed + 4, w: 2.4, pools: 2 });
+          ink.shape(ctx, [[-5, -8], [L + 1, -8], [L + 3, 0], [L, 9], [-3, 8], [-6, 2]], COLOR.ramp, { seed: seed + 9, w: 3.2, pools: 8 });
+          ink.line(ctx, [[1, -4], [L - 4, -4]], { seed: seed + 3, w: 1, color: 'rgba(43,38,34,0.7)' });
+          ink.line(ctx, [[14, -1], [L * 0.55, -1]], { seed: seed + 7, w: 1.6, color: 'rgba(255,255,240,0.55)' });
           ink.hatch(ctx, 5, 1, 7, 0, -5, 6, 6, seed);
-          ink.hatch(ctx, L - 34, 1, 6, 0, -5, 6, 5, seed + 2);
+          ink.hatch(ctx, L - 38, 1, 6, 0, -5, 6, 6, seed + 2);
         });
       }
     },
@@ -72,12 +79,13 @@
       live: function (ctx, p, v) {
         at(ctx, p.x * G, p.y * G, 0, function () {
           at(ctx, 0, 0, v.angle || 0, function () {
-            var side = p.flip ? -1 : 1, i;
+            var s = p.flip ? -1 : 1, i, order = [0, 1, 2, 0, 3];
             for (i = 0; i < 5; i++) {
-              at(ctx, 0, 0, i * TAU / 5, function () {
-                var s = side, c = COLOR.wheel[i % 4 === 0 && i ? 1 : i % 4];
-                ink.shape(ctx, [[0, 0], [-4 * s, -17], [2 * s, -32], [14 * s, -27], [19 * s, -16], [9 * s, -7]], c, { seed: i + 3, w: 2.2, pools: 3 });
-                ink.shape(ctx, [[0, 0], [-4 * s, -17], [8 * s, -15]], c, { seed: i + 9, w: 1.5, pools: 2 });
+              at(ctx, 0, 0, i * TAU / 5, function () { // a paper sail with its corner folded to the middle
+                var c = COLOR.wheel[order[i]];
+                ink.shape(ctx, [[0, 0], [-7 * s, -15], [-9 * s, -33], [7 * s, -31], [17 * s, -21], [14 * s, -9]], c, { seed: i + 3, w: 2.4, pools: 4 });
+                ink.shape(ctx, [[0, 0], [14 * s, -9], [17 * s, -21], [3 * s, -14]], c, { seed: i + 9, w: 1.6, pools: 0 });
+                trace3(ctx, s); ink.hatch(ctx, 6 * s, -8, 2.6 * s, -2.6, 5 * s, -1, 4, i + 2);
               });
             }
           });
@@ -115,7 +123,7 @@
           ink.shape(ctx, [[-25, top - 8], [25, top - 8], [27, top - 3], [24, top + 2], [-24, top + 2], [-27, top - 3]],
             v.shots > 0 ? COLOR.spring : '#cfc6b8', { seed: p.id + 4, w: 2.8, pools: 3 });
         });
-        shots(ctx, p.x * G, p.y * G + 16, v.shots);
+        if (!v.hidePips) shots(ctx, p.x * G, p.y * G + 16, v.shots);
       }
     },
 
@@ -141,7 +149,7 @@
         ctx.beginPath(); ctx.arc(X, Y, 4.5, 0, TAU); ctx.fillStyle = '#cfc2ae'; ctx.fill();
         ctx.strokeStyle = ink.LINE; ctx.lineWidth = 2; ctx.stroke();
         ink.shape(ctx, [[X - 28, Y + 30], [X + 28, Y + 30], [X + 28, Y + 39], [X - 28, Y + 39]], COLOR.wood, { seed: p.id + 3, w: 2.4, pools: 3 });
-        shots(ctx, X, Y + 52, v.shots);
+        if (!v.hidePips) shots(ctx, X, Y + 52, v.shots);
       }
     },
 
@@ -159,7 +167,7 @@
         ctx.beginPath(); ctx.arc(0, 0, 4.5, 0, TAU); ctx.fillStyle = COLOR.wood; ctx.fill();
         ctx.strokeStyle = ink.LINE; ctx.lineWidth = 2; ctx.stroke();
         ctx.restore();
-        shots(ctx, X, Y + 48, v.shots);
+        if (!v.hidePips) shots(ctx, X, Y + 48, v.shots);
       }
     }
   };
@@ -194,6 +202,14 @@
       ink.shape(ctx, [[x + 25, y - 28], [x + 17, y - 28], [x + 15, y + 15], [x + 21, y + 15]], '#c9ad7a', { seed: 33, w: 2.4, pools: 2 });
       ink.text(ctx, 'start', x + 52, y - 8, 21, 'rgba(43,38,34,0.75)');
     }
+  };
+
+  // A whole piece at once: for the tray, and while it is being carried.
+  MR.drawPiece = function (ctx, p) {
+    var art = MR.art[p.type];
+    if (art.behind) art.behind(ctx, p);
+    if (art.live) art.live(ctx, p, { shots: C.LAUNCHES, time: 0 });
+    if (art.front) art.front(ctx, p);
   };
 
   MR.drawMarble = function (ctx, x, y, spin) {
