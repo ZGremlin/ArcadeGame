@@ -1,0 +1,211 @@
+// How each piece looks. All drawings are made with code.
+// Each piece may have: behind (never moves, under the marble), front (never
+// moves, over the marble) and live (redrawn every frame because it moves).
+(function (root) {
+  'use strict';
+  var MR = root.MR, C = MR.config, G = C.CELL, ink = MR.ink, TAU = Math.PI * 2;
+
+  var COLOR = MR.colors = {
+    ramp: '#a9b583', rampInside: '#cdd3ab', bracket: '#9c8b78',
+    flipper: '#e2736a', spring: '#a98fc7', cannon: '#7f91a6', cannonDark: '#5c6b7e', cup: '#dfb566',
+    wheel: ['#d2604f', '#e8b84c', '#5f9f80', '#7fb4cf'], wood: '#a08d78', marble: '#1683e6'
+  };
+
+  function at(ctx, x, y, angle, fn) {
+    ctx.save(); ctx.translate(x, y); if (angle) ctx.rotate(angle); fn(); ctx.restore();
+  }
+
+  // Small marbles showing launches left: filled = still available.
+  function shots(ctx, x, y, left) {
+    for (var i = 0; i < C.LAUNCHES; i++) {
+      var px = x + (i - (C.LAUNCHES - 1) / 2) * 15;
+      ctx.beginPath(); ctx.arc(px, y, 5, 0, TAU);
+      ctx.fillStyle = i < left ? COLOR.marble : '#f9f4e6'; ctx.fill();
+      ctx.strokeStyle = i < left ? ink.LINE : 'rgba(43,38,34,0.45)'; ctx.lineWidth = 1.6; ctx.stroke();
+    }
+  }
+  function ground(ctx, x, y, w, seed) {
+    var g = ctx.createRadialGradient(0, 0, 0, 0, 0, w);
+    g.addColorStop(0, 'rgba(120,90,50,0.26)'); g.addColorStop(1, 'rgba(120,90,50,0)');
+    ctx.save(); ctx.translate(x + 8, y); ctx.scale(1, 0.13); ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(0, 0, w, 0, TAU); ctx.fill(); ctx.restore();
+    ink.hatch(ctx, x + w * 0.35, y - 1, 9, 0.6, -13, 5, 4, seed);
+  }
+
+  function rampFrame(p) { // always described from its left end to its right end
+    var right = p.x + (p.flip ? -p.w : p.w);
+    var a = p.flip ? { x: right * G, y: (p.y + p.h) * G } : { x: p.x * G, y: p.y * G };
+    var b = p.flip ? { x: p.x * G, y: p.y * G } : { x: right * G, y: (p.y + p.h) * G };
+    return { x: a.x, y: a.y, len: Math.hypot(b.x - a.x, b.y - a.y), angle: Math.atan2(b.y - a.y, b.x - a.x) };
+  }
+
+  MR.art = {
+    ramp: {
+      behind: function (ctx, p) {
+        var f = rampFrame(p), seed = p.id * 13 + 1;
+        [0.16, 0.84].forEach(function (k, i) { // brackets on the wall behind
+          var x = f.x + Math.cos(f.angle) * f.len * k, y = f.y + Math.sin(f.angle) * f.len * k;
+          at(ctx, x, y, 0, function () {
+            ink.shape(ctx, [[-13, 2], [9, 4], [9, 34], [-3, 34], [-3, 20]], COLOR.bracket, { seed: seed + i, w: 2, pools: 2 });
+            ctx.beginPath(); ctx.arc(3, 27, 2, 0, TAU); ctx.strokeStyle = ink.LINE; ctx.lineWidth = 1.2; ctx.stroke();
+          });
+        });
+        at(ctx, f.x, f.y, f.angle, function () { // far lip and the inside of the trough
+          var L = f.len;
+          ink.shape(ctx, [[2, -16], [L + 5, -16], [L + 5, -2], [2, -2]], COLOR.rampInside, { seed: seed + 5, w: 2.2 });
+          ink.line(ctx, [[10, -11], [L - 8, -11]], { seed: seed + 6, w: 1 });
+        });
+      },
+      front: function (ctx, p) {
+        var f = rampFrame(p), seed = p.id * 13 + 1;
+        at(ctx, f.x, f.y, f.angle, function () {
+          var L = f.len;
+          ink.shape(ctx, [[-5, -8], [L + 1, -8], [L + 6, -2], [L + 3, 5], [L - 3, 8], [-3, 8], [-6, 3]], COLOR.ramp, { seed: seed + 9, w: 3 });
+          ink.line(ctx, [[2, -4], [L - 4, -4]], { seed: seed + 3, w: 1, color: 'rgba(43,38,34,0.7)' });
+          ink.hatch(ctx, 5, 1, 7, 0, -5, 6, 6, seed);
+          ink.hatch(ctx, L - 34, 1, 6, 0, -5, 6, 5, seed + 2);
+        });
+      }
+    },
+
+    pinwheel: {
+      live: function (ctx, p, v) {
+        at(ctx, p.x * G, p.y * G, 0, function () {
+          at(ctx, 0, 0, v.angle || 0, function () {
+            var side = p.flip ? -1 : 1, i;
+            for (i = 0; i < 5; i++) {
+              at(ctx, 0, 0, i * TAU / 5, function () {
+                var s = side, c = COLOR.wheel[i % 4 === 0 && i ? 1 : i % 4];
+                ink.shape(ctx, [[0, 0], [-4 * s, -17], [2 * s, -32], [14 * s, -27], [19 * s, -16], [9 * s, -7]], c, { seed: i + 3, w: 2.2, pools: 3 });
+                ink.shape(ctx, [[0, 0], [-4 * s, -17], [8 * s, -15]], c, { seed: i + 9, w: 1.5, pools: 2 });
+              });
+            }
+          });
+          ctx.beginPath(); ctx.arc(0, 0, 6, 0, TAU); ctx.fillStyle = '#cfc2ae'; ctx.fill();
+          ctx.strokeStyle = ink.LINE; ctx.lineWidth = 2.2; ctx.stroke();
+          ctx.beginPath(); ctx.arc(0, 0, 1.8, 0, TAU); ctx.fillStyle = ink.LINE; ctx.fill();
+          // Curved marks: which way it throws, bolder while it spins.
+          var speed = Math.min(1, Math.abs(v.rate || 0) / 12), d = p.flip ? -1 : 1;
+          ctx.strokeStyle = 'rgba(43,38,34,' + (0.4 + speed * 0.5) + ')'; ctx.lineWidth = 1.5; ctx.lineCap = 'round';
+          for (var q = 0; q < 3; q++) {
+            var a0 = q * TAU / 3 - 1.9, sweep = 0.55 + speed * 0.5;
+            ctx.beginPath(); ctx.arc(0, 0, 40, a0, a0 + sweep); ctx.stroke();
+            if (speed > 0.1) { ctx.beginPath(); ctx.arc(0, 0, 46, a0 + 0.15, a0 + sweep - 0.1); ctx.stroke(); }
+            var end = d > 0 ? a0 + sweep : a0, ex = Math.cos(end) * 40, ey = Math.sin(end) * 40;
+            var back = end - d * 0.16;
+            ctx.beginPath(); ctx.moveTo(Math.cos(back) * 45, Math.sin(back) * 45); ctx.lineTo(ex, ey);
+            ctx.lineTo(Math.cos(back) * 36, Math.sin(back) * 36); ctx.stroke();
+          }
+        });
+      }
+    },
+
+    spring: {
+      behind: function (ctx, p) { ground(ctx, p.x * G, p.y * G + 2, 40, p.id); },
+      live: function (ctx, p, v) {
+        var squash = v.kick ? Math.sin(v.kick * 14) * v.kick * 9 : 0; // v.kick fades 1 -> 0
+        at(ctx, p.x * G, p.y * G, MR.rad(p.tilt), function () {
+          var top = -27 - squash, pts = [], i;
+          ink.shape(ctx, [[-21, -7], [21, -7], [23, 1], [-23, 1]], COLOR.wood, { seed: p.id, w: 2.4, pools: 2 });
+          for (i = 0; i <= 6; i++) pts.push([i % 2 ? 14 : -14, -7 + (top + 7) * i / 6]);
+          ctx.lineCap = ctx.lineJoin = 'round';
+          ctx.beginPath(); pts.forEach(function (q, n) { if (n) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); });
+          ctx.strokeStyle = ink.LINE; ctx.lineWidth = 6.5; ctx.stroke();
+          ctx.strokeStyle = v.shots > 0 ? COLOR.spring : '#cfc6b8'; ctx.lineWidth = 3; ctx.stroke();
+          ink.shape(ctx, [[-25, top - 8], [25, top - 8], [27, top - 3], [24, top + 2], [-24, top + 2], [-27, top - 3]],
+            v.shots > 0 ? COLOR.spring : '#cfc6b8', { seed: p.id + 4, w: 2.8, pools: 3 });
+        });
+        shots(ctx, p.x * G, p.y * G + 16, v.shots);
+      }
+    },
+
+    cannon: {
+      behind: function (ctx, p) { ground(ctx, p.x * G, p.y * G + 40, 58, p.id); },
+      live: function (ctx, p, v) {
+        var X = p.x * G, Y = p.y * G, a = -MR.rad(p.angle), recoil = (v.kick || 0) * 13;
+        var shake = v.loaded ? Math.sin(v.time * 70) * 1.3 : 0, body = v.shots > 0 || v.loaded ? COLOR.cannon : '#b3b5b5';
+        at(ctx, X - Math.cos(a) * recoil + shake, Y - Math.sin(a) * recoil, a, function () {
+          var up = Math.cos(a) < 0 ? -1 : 1; // keep the lever on top
+          ink.line(ctx, [[-14, -18 * up], [-15, -27 * up], [-24, -28 * up]], { seed: 4, w: 2.4 });
+          ctx.beginPath(); ctx.arc(-26, -28 * up, 4, 0, TAU); ctx.fillStyle = COLOR.cannonDark; ctx.fill();
+          ctx.strokeStyle = ink.LINE; ctx.lineWidth = 1.8; ctx.stroke();
+          ink.shape(ctx, ink.oval(-33, 0, 5, 6), COLOR.cannonDark, { seed: 5, w: 2.2, pools: 1 });
+          ink.shape(ctx, [[-8, -19], [12, -18], [48, -14], [48, 14], [12, 18], [-8, 19], [-22, 15], [-29, 6], [-29, -6], [-22, -15]], body, { seed: 6, w: 3 });
+          ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(-14, -11, 58, 4);
+          ink.shape(ctx, [[8, -20], [15, -20], [15, 20], [8, 20]], body, { seed: 8, w: 2.2, pools: 2 });
+          ink.shape(ctx, [[48, -18], [58, -18], [58, 18], [48, 18]], body, { seed: 9, w: 2.8, pools: 2 });
+          ink.shape(ctx, ink.oval(58, 0, 5, 14), '#38424f', { seed: 10, w: 2, pools: 1 });
+          ink.hatch(ctx, -12, 9, 7, 0, -4, 7, 8, 12);
+        });
+        ink.shape(ctx, [[X - 8, Y - 6], [X, Y - 10], [X + 8, Y - 6], [X + 17, Y + 31], [X - 17, Y + 31]], COLOR.wood, { seed: p.id + 2, w: 2.6 });
+        ctx.beginPath(); ctx.arc(X, Y, 4.5, 0, TAU); ctx.fillStyle = '#cfc2ae'; ctx.fill();
+        ctx.strokeStyle = ink.LINE; ctx.lineWidth = 2; ctx.stroke();
+        ink.shape(ctx, [[X - 28, Y + 30], [X + 28, Y + 30], [X + 28, Y + 39], [X - 28, Y + 39]], COLOR.wood, { seed: p.id + 3, w: 2.4, pools: 3 });
+        shots(ctx, X, Y + 52, v.shots);
+      }
+    },
+
+    flipper: {
+      behind: function (ctx, p) { ground(ctx, p.x * G, p.y * G + 36, 40, p.id); },
+      live: function (ctx, p, v) {
+        var X = p.x * G, Y = p.y * G, d = p.flip ? -1 : 1, L = C.FLIPPER_LEN;
+        ink.shape(ctx, [[X - 7, Y + 4], [X + 7, Y + 4], [X + 13, Y + 36], [X - 13, Y + 36]], '#c9655b', { seed: p.id + 1, w: 2.4, pools: 2 });
+        ctx.save(); ctx.translate(X, Y); ctx.scale(d, 1);
+        ctx.rotate(MR.rad(C.FLIPPER_REST - C.FLIPPER_SWING * (v.swing || 0)));
+        var pts = ink.oval(0, 0, 10, 10, Math.PI / 2, Math.PI * 1.5).concat(ink.oval(L, 0, 8, 8, -Math.PI / 2, Math.PI / 2));
+        ink.shape(ctx, pts, v.shots > 0 ? COLOR.flipper : '#cdbab0', { seed: p.id + 5, w: 3 });
+        ink.line(ctx, [[14, -5], [L - 4, -4]], { seed: 2, w: 1.2, color: 'rgba(255,240,230,0.8)' });
+        ink.hatch(ctx, 14, 3, 8, 0, -4, 5, 7, 9);
+        ctx.beginPath(); ctx.arc(0, 0, 4.5, 0, TAU); ctx.fillStyle = COLOR.wood; ctx.fill();
+        ctx.strokeStyle = ink.LINE; ctx.lineWidth = 2; ctx.stroke();
+        ctx.restore();
+        shots(ctx, X, Y + 48, v.shots);
+      }
+    }
+  };
+
+  var CX = C.CUP.x * G, CY = C.CUP.y * G;
+  MR.art.cup = {
+    behind: function (ctx) {
+      ground(ctx, CX, CY + 101, 62, 2);
+      ink.shape(ctx, ink.oval(CX, CY - 1, 70, 13), '#edd092', { seed: 21, w: 2.8 });
+      ink.hatch(ctx, CX + 20, CY + 2, 7, -0.6, -4, 7, 5, 4);
+    },
+    front: function (ctx) {
+      var rim = ink.oval(CX, CY - 1, 70, 13, Math.PI, 0).map(function (q) { return [q[0], q[1]]; });
+      var lower = rim.concat([[CX + 68, CY + 6], [CX + 27, CY + 48], [CX + 27, CY + 86], [CX + 40, CY + 92], [CX + 40, CY + 101],
+        [CX - 40, CY + 101], [CX - 40, CY + 92], [CX - 27, CY + 86], [CX - 27, CY + 48], [CX - 68, CY + 6]]);
+      ink.shape(ctx, lower, COLOR.cup, { seed: 23, w: 3.2, pools: 8 });
+      ink.line(ctx, ink.oval(CX, CY + 47, 27, 5, Math.PI, 0), { seed: 5, w: 1.8 });
+      ink.line(ctx, ink.oval(CX, CY + 86, 27, 5, Math.PI, 0), { seed: 6, w: 1.8 });
+      ink.hatch(ctx, CX + 52, CY + 18, -7, 7, -13, 3, 5, 8);
+      ink.hatch(ctx, CX + 24, CY + 56, 0, 6, -12, 2, 5, 9);
+    }
+  };
+  // Where the marble starts: a small open chute.
+  MR.art.start = {
+    behind: function (ctx) {
+      var x = C.START.x * G, y = C.START.y * G;
+      ink.shape(ctx, [[x - 20, y - 26], [x + 20, y - 26], [x + 20, y + 14], [x - 20, y + 14]], '#efe3c6', { seed: 31, w: 1.8, pools: 3 });
+    },
+    front: function (ctx) {
+      var x = C.START.x * G, y = C.START.y * G;
+      ink.shape(ctx, [[x - 25, y - 28], [x - 17, y - 28], [x - 15, y + 15], [x - 21, y + 15]], '#c9ad7a', { seed: 32, w: 2.4, pools: 2 });
+      ink.shape(ctx, [[x + 25, y - 28], [x + 17, y - 28], [x + 15, y + 15], [x + 21, y + 15]], '#c9ad7a', { seed: 33, w: 2.4, pools: 2 });
+      ink.text(ctx, 'start', x + 52, y - 8, 21, 'rgba(43,38,34,0.75)');
+    }
+  };
+
+  MR.drawMarble = function (ctx, x, y, spin) {
+    var R = C.MARBLE_R, g = ctx.createRadialGradient(x - 4, y - 5, 1, x, y, R);
+    g.addColorStop(0, '#c9f1ff'); g.addColorStop(0.3, '#4db8ff'); g.addColorStop(0.72, '#0f76dd'); g.addColorStop(1, '#0a4fae');
+    ctx.beginPath(); ctx.arc(x, y, R, 0, TAU); ctx.fillStyle = g; ctx.fill();
+    ctx.save(); ctx.clip(); ctx.translate(x, y); ctx.rotate(spin);  // a swirl inside, so you can see it roll
+    ctx.strokeStyle = 'rgba(160,240,255,0.75)'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.arc(5, 5, 8, 2.6, 4.9); ctx.stroke();
+    ctx.strokeStyle = 'rgba(5,50,130,0.45)'; ctx.beginPath(); ctx.arc(-5, -4, 8, 5.7, 8); ctx.stroke();
+    ctx.restore();
+    ctx.beginPath(); ctx.arc(x, y, R, 0, TAU); ctx.strokeStyle = ink.LINE; ctx.lineWidth = 2.6; ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(x - 4, y - 5.5, 3.6, 2.2, -0.6, 0, TAU); ctx.fillStyle = 'rgba(255,255,255,0.95)'; ctx.fill();
+  };
+})(typeof window !== 'undefined' ? window : globalThis);

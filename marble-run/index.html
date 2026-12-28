@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Marble Run</title>
+<meta name="claude:search" content="A hand-drawn marble run game. Drop a glass-blue marble through ramps, pinwheels, a spring, a flipper and a cannon into a cup, press Space to flip it at a bonus wheel, and drag a dot to aim the cannon. Side view, watercolour and ink on cream paper, similar to a Rube Goldberg machine or pinball.">
+<link rel="stylesheet" href="css/font.css">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="stage">
+  <canvas id="board" aria-label="Marble run play area"></canvas>
+  <div id="score">
+    <div class="live"><span id="points">0</span><span id="times">×1</span></div>
+    <div class="best">best <span id="best">0</span></div>
+  </div>
+  <div id="result" role="status">
+    <div id="result-title"></div>
+    <div id="result-sum"></div>
+    <div id="result-score"></div>
+    <div id="result-note"></div>
+  </div>
+  <div id="bar">
+    <button id="drop" type="button">DROP</button>
+    <button id="stop" type="button">STOP</button>
+    <p id="hint"><b>Space</b> swings the flipper while the marble runs.<br>Drag the <b class="dot">yellow dot</b> to aim the cannon, then drop again.</p>
+    <button id="reset" type="button">Starter tower</button>
+  </div>
+</div>
+<script src="js/config.js"></script>
+<script src="js/pieces.js"></script>
+<script src="js/physics.js"></script>
+<script src="js/scoring.js"></script>
+<script src="js/tower.js"></script>
+<script src="js/ink.js"></script>
+<script src="js/draw-pieces.js"></script>
+<script src="js/draw.js"></script>
+<script src="js/controls.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

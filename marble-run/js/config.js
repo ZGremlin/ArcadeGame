@@ -1,0 +1,56 @@
+// All the numbers that shape how the game feels, in one place.
+(function (root) {
+  'use strict';
+  var MR = root.MR = root.MR || {};
+
+  MR.config = {
+    WIDTH: 1280, HEIGHT: 720, CELL: 40, COLS: 32, ROWS: 18,
+
+    // Marble movement. Distances are pixels, times are seconds.
+    DT: 1 / 240,            // one fixed time step
+    MAX_TRAVEL: 2.5,        // furthest the marble may move before checking for hits again
+    MARBLE_R: 12,
+    GRAVITY: 900,
+    MAX_SPEED: 1500,
+    ROLL_DRAG: 14,          // steady slowing while touching something
+    ROLL_DAMP: 0.12,        // extra slowing at higher speeds
+    QUIET_HIT: 90,          // hits softer than this do not bounce
+
+    // Pieces
+    LAUNCHES: 2,            // shots per run for springs, cannons and flippers
+    RAMP_R: 5, RAMP_BOUNCE: 0.12,
+    WHEEL_R: 30, WHEEL_KNOCK: 330,
+    SPRING_SPEED: 640,
+    CANNON_PAUSE: 0.4,
+    CANNON_MIN_SPEED: 350, CANNON_SPEED_STEP: 45, CANNON_MAX_POWER: 20, CANNON_ANGLE_STEP: 2,
+    FLIPPER_LEN: 84, FLIPPER_R: 8,
+    FLIPPER_REST: 20, FLIPPER_SWING: 55,          // degrees: resting droop, total swing
+    FLIPPER_UP_SPEED: 10, FLIPPER_DOWN_SPEED: 5,  // radians per second
+    FLIPPER_HOLD: 0.12,
+
+    // Run endings
+    MAX_TIME: 60,
+    STILL_TIME: 1, STILL_DISTANCE: 5,
+
+    // Scoring
+    PX_PER_POINT: 10, PIECE_BONUS: 250,
+
+    // Fixed points, in grid squares
+    START: { x: 2, y: 1 },
+    CUP: { x: 29, y: 14 }
+  };
+
+  // Our own sine and cosine. Browsers are allowed to round these slightly
+  // differently, which could change a score. Plain + and * never differ.
+  var PI = 3.141592653589793;
+  function sin(a) {
+    a = a - 2 * PI * Math.floor((a + PI) / (2 * PI));
+    if (a > PI / 2) a = PI - a; else if (a < -PI / 2) a = -PI - a;
+    var q = a * a;
+    return a * (1 - q / 6 * (1 - q / 20 * (1 - q / 42 * (1 - q / 72 * (1 - q / 110 *
+      (1 - q / 156 * (1 - q / 210 * (1 - q / 272))))))));
+  }
+  MR.sin = sin;
+  MR.cos = function (a) { return sin(a + PI / 2); };
+  MR.rad = function (deg) { return deg * PI / 180; };
+})(typeof window !== 'undefined' ? window : globalThis);

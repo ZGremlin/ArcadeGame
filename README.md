@@ -9,6 +9,7 @@ Early concept stage. The game idea, target platform and technology are all still
 ## Documentation
 
 - [Game concepts](docs/game-concepts.md): candidate ideas, how they compare, and how we'll choose
+- [Marble run](marble-run/README.md): a playable proof of concept; open `marble-run/index.html`
 - [Ideas](ideas/README.md): fairground ideas the team is considering, including skeeball and bottle knockdown
 
 ## To decide

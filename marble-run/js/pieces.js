@@ -1,0 +1,128 @@
+// The five pieces: their solid outlines and what each does when hit.
+// To add a new piece later, add another entry to MR.pieceTypes.
+//
+// Every solid part is a "bar": a line from (ax,ay) to (bx,by) with a rounded
+// thickness r. A bar whose two ends are the same point is a circle.
+(function (root) {
+  'use strict';
+  var MR = root.MR, C = MR.config, G = C.CELL;
+
+  function bar(ax, ay, bx, by, r, name) {
+    return { ax: ax, ay: ay, bx: bx, by: by, r: r, name: name || '' };
+  }
+
+  // Ramp sizes, in grid squares across and down. Flipping makes them run left.
+  MR.rampShapes = [
+    { name: 'short', w: 3, h: 0 }, { name: 'short', w: 3, h: 1 },
+    { name: 'short', w: 3, h: 2 }, { name: 'short', w: 3, h: 3 },
+    { name: 'long', w: 6, h: 0 }, { name: 'long', w: 6, h: 1 }, { name: 'long', w: 6, h: 2 },
+    { name: 'long', w: 6, h: 3 }, { name: 'long', w: 6, h: 4 }
+  ];
+
+  MR.springAngles = [-45, -30, -15, 0, 15, 30, 45]; // tilt from straight up
+
+  MR.cannonAim = function (p) {
+    var a = MR.rad(p.angle); // 0 = right, 90 = straight up, 180 = left
+    return { x: MR.cos(a), y: -MR.sin(a), speed: C.CANNON_MIN_SPEED + C.CANNON_SPEED_STEP * p.power };
+  };
+
+  MR.pieceTypes = {
+    ramp: { // { x, y, w, h, flip } : (x,y) is the high end
+      label: 'Ramp', supply: 6, launches: 0,
+      bars: function (p) {
+        var dx = p.flip ? -p.w : p.w;
+        return [bar(p.x * G, p.y * G, (p.x + dx) * G, (p.y + p.h) * G, C.RAMP_R)];
+      },
+      bounce: C.RAMP_BOUNCE
+    },
+
+    pinwheel: { // { x, y, flip } : turns clockwise, or the other way when flipped
+      label: 'Pinwheel', supply: 2, launches: 0, multiplier: 1,
+      bars: function (p) { return [bar(p.x * G, p.y * G, p.x * G, p.y * G, C.WHEEL_R)]; },
+      hit: function (world, body, c) {
+        // Whatever side is hit, throw the marble the way the wheel turns.
+        var m = world.marble, d = body.piece.flip ? -1 : 1;
+        var tx = -c.ny * d, ty = c.nx * d;
+        var along = m.vx * tx + m.vy * ty;
+        var out = -(m.vx * c.nx + m.vy * c.ny);
+        if (out <= 0) return true;
+        along = Math.max(along, C.WHEEL_KNOCK);
+        out = Math.max(out * 0.5, 100);
+        m.vx = tx * along + c.nx * out;
+        m.vy = ty * along + c.ny * out;
+        world.emit('knock', body, along);
+        return true;
+      }
+    },
+
+    spring: { // { x, y, tilt } : (x,y) is the middle of its base
+      label: 'Spring', supply: 2, launches: C.LAUNCHES,
+      bars: function (p) {
+        var s = MR.sin(MR.rad(p.tilt)), c = MR.cos(MR.rad(p.tilt)), X = p.x * G, Y = p.y * G;
+        function at(x, y) { return { x: X + x * c - y * s, y: Y + x * s + y * c }; }
+        var a = at(-22, -30), b = at(22, -30), d = at(18, -4), e = at(-18, -4);
+        return [
+          bar(a.x, a.y, b.x, b.y, 5, 'pad'),
+          bar(e.x, e.y, d.x, d.y, 4), bar(a.x, a.y, e.x, e.y, 3), bar(b.x, b.y, d.x, d.y, 3)
+        ];
+      },
+      bounce: 0.25,
+      hit: function (world, body, c) {
+        if (c.bar.name !== 'pad' || body.shots <= 0) return false;
+        var a = MR.rad(body.piece.tilt), ux = MR.sin(a), uy = -MR.cos(a), m = world.marble;
+        if (c.nx * ux + c.ny * uy < 0.5) return false;            // underside or edge
+        if (m.vx * c.nx + m.vy * c.ny >= 0) return true;          // already leaving
+        var along = m.vx * -uy + m.vy * ux;
+        m.vx = -uy * along * 0.9 + ux * C.SPRING_SPEED;
+        m.vy = ux * along * 0.9 + uy * C.SPRING_SPEED;
+        body.shots--;
+        world.emit('launch', body, C.SPRING_SPEED);
+        return true;
+      }
+    },
+
+    cannon: { // { x, y, angle, power } : (x,y) is the pivot
+      label: 'Cannon', supply: 1, launches: C.LAUNCHES,
+      bars: function (p) {
+        var d = MR.cannonAim(p), X = p.x * G, Y = p.y * G;
+        return [
+          bar(X - d.x * 12, Y - d.y * 12, X + d.x * 44, Y + d.y * 44, 17, 'barrel'),
+          bar(X, Y, X, Y + 26, 14), bar(X - 24, Y + 34, X + 24, Y + 34, 5)
+        ];
+      },
+      bounce: 0.3,
+      hit: function (world, body) {
+        if (body.shots <= 0) return false;
+        world.hold(body);
+        return true;
+      }
+    },
+
+    flipper: { // { x, y, flip } : (x,y) is the pivot; points right, or left when flipped
+      label: 'Flipper', supply: 1, launches: C.LAUNCHES,
+      bars: function (p, swing) { // swing: 0 = resting, 1 = fully up
+        var a = MR.rad(C.FLIPPER_REST - C.FLIPPER_SWING * (swing || 0));
+        var X = p.x * G, Y = p.y * G, d = p.flip ? -1 : 1;
+        return [
+          bar(X, Y, X + MR.cos(a) * C.FLIPPER_LEN * d, Y + MR.sin(a) * C.FLIPPER_LEN, C.FLIPPER_R, 'arm'),
+          bar(X, Y + 6, X, Y + 28, 8)
+        ];
+      },
+      bounce: 0.2
+    }
+  };
+
+  // The finish cup is fixed, so it is not one of the placeable pieces.
+  MR.cupBars = function () {
+    var x = C.CUP.x * G, y = C.CUP.y * G;
+    return [
+      bar(x - 66, y, x - 22, y + 44, 4), bar(x + 66, y, x + 22, y + 44, 4),
+      bar(x - 22, y + 44, x - 22, y + 92, 4), bar(x + 22, y + 44, x + 22, y + 92, 4),
+      bar(x - 34, y + 96, x + 34, y + 96, 5)
+    ];
+  };
+  MR.inCup = function (x, y) {
+    var cx = C.CUP.x * G, cy = C.CUP.y * G;
+    return y > cy + 50 && y < cy + 96 && x > cx - 22 && x < cx + 22;
+  };
+})(typeof window !== 'undefined' ? window : globalThis);
