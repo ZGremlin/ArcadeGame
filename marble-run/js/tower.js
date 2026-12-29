@@ -1,4 +1,5 @@
-// The starter tower, and saving things in the browser.
+// Saving things in the browser, and the starter tower the sandbox used to open with
+// (still used by the automatic checks, and to recognise old saves).
 (function (root) {
   'use strict';
   var MR = root.MR, C = MR.config;
@@ -23,13 +24,24 @@
   function write(key, value) {
     try { root.localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* not saved */ }
   }
-  // Free build keeps the names it had before levels existed, so nothing saved is lost.
   function key(level, what) { return level.id === 'free' ? 'marble-run.' + what + '.v1' : 'marble-run.' + level.id + '.' + what + '.v1'; }
+  // The sandbox has kept its first name, 'free'. Its page moved to a new name when it became empty: see oldPage.
+  function towerKey(level) { return level.open ? 'marble-run.tower.v2' : key(level, 'tower'); }
   var TESTS = 'marble-run.tests.v1', MUTE = 'marble-run.mute.v1', PLACE = 'marble-run.level.v1';
 
-  // An untouched starter tower from an earlier version is swapped for today's.
+  // The sandbox used to begin with a starter tower, a start and a cup. If the player built something
+  // there, bring it over with its ball and cup. An untouched starter makes way for the empty page.
+  function oldPage(level) {
+    var t = read('marble-run.tower.v1'), id;
+    if (!usable(t, level) || !t.pieces.length || oldStarter(t)) return null;
+    id = t.pieces.reduce(function (n, p) { return Math.max(n, p.id); }, 0);
+    var at = t.start || { x: 2, y: 1 };
+    var page = { pieces: [{ id: id + 1, type: 'ball', x: at.x, y: at.y }, { id: id + 2, type: 'cup', x: 29, y: 14 }].concat(t.pieces) };
+    return usable(page, level) ? page : null;
+  }
   function oldStarter(t) {
     var p = t.pieces;
+    if (JSON.stringify(p) === JSON.stringify(MR.starterTower().pieces)) return true;
     return p.length === 8 && [72, 76].some(function (angle) {
       var old = MR.starterTower().pieces;
       Object.assign(old[5], { x: 21, y: 10 }); Object.assign(old[6], { x: 24, y: 13, angle: angle, power: 4 }); Object.assign(old[7], { x: 22, y: 8, flip: true });
@@ -41,7 +53,6 @@
   function usable(t, level) { // ignore anything damaged instead of breaking the game
     if (!t || !Array.isArray(t.pieces)) return false;
     var used = {}, ids = {};
-    if (t.start && !(whole(t.start.x, 1, C.COLS - 1) && whole(t.start.y, 1, C.ROWS - 1))) return false;
     return t.pieces.every(function (p) {
       var type = p && MR.pieceTypes.hasOwnProperty(p.type) && MR.pieceTypes[p.type];
       if (!type || !whole(p.x, 0, C.COLS) || !whole(p.y, 0, C.ROWS) || !whole(p.id, 1, 1e9) || ids[p.id]) return false;
@@ -59,8 +70,12 @@
     saveBest: function (level, n) { write(key(level, 'best'), n); },
     loadStars: function (level) { var n = read(key(level, 'stars')); return whole(n, 0, 3) ? n : 0; },
     saveStars: function (level, n) { write(key(level, 'stars'), n); },
-    loadTower: function (level) { var t = read(key(level, 'tower')); return usable(t, level) && !oldStarter(t) && (t.pieces.length || !level.opening) ? t : null; },
-    saveTower: function (level, t) { write(key(level, 'tower'), t); },
+    loadTower: function (level) {
+      var t = read(towerKey(level));
+      if (usable(t, level) && (t.pieces.length || !level.opening)) return t;
+      return level.open ? oldPage(level) : null;
+    },
+    saveTower: function (level, t) { write(towerKey(level), t); },
     loadPlace: function () { return MR.level(read(PLACE)); },
     savePlace: function (level) { write(PLACE, level.id); },
     loadTests: function () { var n = read(TESTS); return whole(n, 0, C.TESTS) ? n : C.TESTS; },

@@ -60,10 +60,7 @@
     b.setTransform(1, 0, 0, 1, 0, 0); b.drawImage(this.page, 0, 0);
     b.setTransform(s, 0, 0, s, 0, 0); f.setTransform(s, 0, 0, s, 0, 0);
     f.clearRect(0, 0, C.WIDTH, C.HEIGHT);
-    var start = MR.startOf(tower, level);
-    MR.art.start.behind(b, start); MR.art.start.front(f, start);
-    MR.art.cup.behind(b, level.cup); MR.art.cup.front(f, level.cup);
-    tower.pieces.forEach(function (p) {
+    MR.fixtures(level).concat(tower.pieces).forEach(function (p) {
       var art = MR.art[p.type];
       if (p.id === skip) return;
       if (art.behind) art.behind(b, p);
@@ -98,7 +95,7 @@
         self.sparks.push({ x: e.x, y: e.y, age: 0, life: 0.28, look: e.kind === 'launch' && e.piece.type !== 'cannon' ? 'big' : 'small' });
       }
       if (e.kind === 'end' && run.world.ending === 'cup') {
-        self.sparks.push({ x: run.world.level.cup.x * G, y: run.world.level.cup.y * G - 6, age: 0, life: 1.1, look: 'party' });
+        self.sparks.push({ x: run.world.cup.x * G, y: run.world.cup.y * G - 6, age: 0, life: 1.1, look: 'party' });
       }
     });
     news.forEach(function (n) { self.pops.push({ text: n.text, x: n.x, y: n.y - 26, age: 0, big: n.big }); });
@@ -111,7 +108,7 @@
     }
   };
 
-  // view: { tower, level, run, marble, mode, camera, path, handles, ghost, skip, selected, spot, seconds }
+  // view: { tower, level, run, marble, noMarble, mode, camera, path, handles, ghost, skip, selected, spot, seconds }
   Scene.prototype.draw = function (view) {
     var ctx = this.ctx, s = this.scale, dt = view.seconds, self = this, run = view.run, cam = view.camera;
     this.time += dt;
@@ -151,7 +148,7 @@
     // While it leaves the barrel the marble is drawn first, so the cannon covers it.
     if (inBarrel) MR.drawMarble(ctx, view.marble.x, view.marble.y, view.marble.roll);
     view.tower.pieces.forEach(function (p) { drawLayer(p, 'live'); });
-    if (!held && !inBarrel) MR.drawMarble(ctx, view.marble.x, view.marble.y, view.marble.roll);
+    if (!held && !inBarrel && !view.noMarble) MR.drawMarble(ctx, view.marble.x, view.marble.y, view.marble.roll);
     view.tower.pieces.forEach(function (p) { drawLayer(p, 'over'); });
     ctx.drawImage(this.front, 0, 0, C.WIDTH, C.HEIGHT);
 
@@ -193,6 +190,7 @@
     });
     if (MR.pieceTypes[p.type].track) { b.y0 -= 12; b.y1 += 14; }
     if (p.type === 'bucket') b.y1 += 26;
+    if (p.type === 'ball') { b.y0 -= 12; b.x0 -= 9; b.x1 += 9; }   // the chute around it
     if (MR.pieceTypes[p.type].launches) b.y1 += 22;   // the shot counter underneath
     return b;
   };
@@ -307,24 +305,26 @@
     var k = Math.min(W / (x1 - x0), H / (y1 - y0), W / 640);
     x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, W, H);
     x.setTransform(k, 0, 0, k, W / 2 - (x0 + x1) / 2 * k, H / 2 - (y0 + y1) / 2 * k);
-    MR.art.start.behind(x, a); MR.art.cup.behind(x, b);
+    MR.art.ball.behind(x, a); MR.art.cup.behind(x, b);
     level.opening.forEach(function (p) { if (MR.art[p.type].behind) MR.art[p.type].behind(x, p); });
     level.opening.forEach(function (p) { if (MR.art[p.type].live) MR.art[p.type].live(x, p, { shots: C.LAUNCHES, time: 0, hidePips: true }); });
     MR.drawMarble(x, a.x * G, a.y * G, 0);
     level.opening.forEach(function (p) { if (MR.art[p.type].front) MR.art[p.type].front(x, p); });
     level.opening.forEach(function (p) { if (MR.art[p.type].over) MR.art[p.type].over(x, p, { shots: C.LAUNCHES, time: 0, hidePips: true }); });
-    MR.art.start.front(x, a, true); MR.art.cup.front(x, b);
+    MR.art.ball.front(x, a, true); MR.art.cup.front(x, b);
   };
 
   // A small picture of a piece for a tray or menu button.
   MR.pieceIcon = function (type, w, h) {
     var c = sheet(), x = c.getContext('2d'), k = 2, p = MR.freshPiece(type, 0, 0);
-    var fit = { ramp: [0.42, -60, -10], pinwheel: [0.6, 0, 0], spring: [0.8, 0, 16], cannon: [0.44, -10, 6], flipper: [0.62, -36, -10],
+    var fit = { ball: [0.9, 0, 6], cup: [0.36, 0, -45], ramp: [0.42, -60, -10], pinwheel: [0.6, 0, 0], spring: [0.8, 0, 16], cannon: [0.44, -10, 6], flipper: [0.62, -36, -10],
       curve: [0.33, -56, -66], jump: [0.33, -100, -66], loop: [0.22, 0, 74], seesaw: [0.33, 0, -10], bucket: [0.5, 0, -10], sling: [0.55, -4, -2], ferris: [0.22, 0, -12], glove: [0.5, 0, 14], fan: [0.5, 2, -6] }[type];
     if (type === 'ramp') { p.w = 3; p.h = 1; }
     c.width = w * k; c.height = h * k; c.style.width = w + 'px'; c.style.height = h + 'px';
     x.setTransform(k * fit[0], 0, 0, k * fit[0], w * k / 2, h * k / 2); x.translate(fit[1], fit[2]);
     var art = MR.art[type];
+    if (type === 'ball') { art.behind(x, p); MR.drawMarble(x, 0, 0, 0); art.front(x, p, true); return c; }
+    if (type === 'cup') { art.behind(x, p); art.front(x, p); return c; }
     if (type === 'curve') p.size = 3;
     if (type === 'ramp') x.translate(0, -6);
     if (MR.pieceTypes[type].track) { art.behind(x, p); art.front(x, p); return c; }

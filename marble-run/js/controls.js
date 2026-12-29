@@ -4,7 +4,7 @@
   'use strict';
   var MR = root.MR, C = MR.config, G = C.CELL;
   var TYPES = Object.keys(MR.pieceTypes);
-  var KINDS = ['ramps', 'launch', 'move'];   // the tray's tabs, used when there are too many pieces for one row
+  var KINDS = ['basics', 'ramps', 'launch', 'move'];   // the tray's tabs, used when there are too many pieces for one row
   var ONE_ROW = 6;
 
   // ---- The yellow dots ----
@@ -20,10 +20,6 @@
     if (deg < -90) deg += 360;
     return { angle: Math.max(0, Math.min(180, Math.round(deg / s) * s)),
       power: Math.max(0, Math.min(C.CANNON_MAX_POWER, Math.round((Math.hypot(dx, dy) - NEAR) / STEP))) };
-  }
-  function startHandle(s) { // beside the start, on whichever side has room
-    var side = s.x >= 2 ? -1 : 1;
-    return { kind: 'start', id: 0, x: s.x * G + side * 44, y: s.y * G + (side > 0 ? 18 : 0) };
   }
   function rampHandles(p) {
     var s = MR.pieceTypes.ramp.bars(p)[0];
@@ -55,20 +51,18 @@
         if (MR.canAim(p)) list.push(aimHandle(p));
         if (p.type === 'ramp' && p.id === selected) list = list.concat(rampHandles(p));
       });
-      if (builder.level.moveStart) list.push(startHandle(builder.start()));
       list.forEach(function (h) { h.active = !!pull && pull.handle.id === h.id && pull.handle.kind === h.kind; });
       return list;
     }
     function handleAt(q) {
       return handles().filter(function (h) {
-        if (Math.hypot(h.x - q.x, h.y - q.y) < 17) return true;
-        var s = h.kind === 'start' && builder.start();    // the start itself can be dragged too
-        return s && Math.abs(q.x - s.x * G) < 27 && q.y > s.y * G - 30 && q.y < s.y * G + 18;
+        return Math.hypot(h.x - q.x, h.y - q.y) < 17;
       }).pop() || null;
     }
     function pieceAt(q) {
       var best = null, near = 13;
       builder.tower.pieces.forEach(function (p) {
+        if (p.type === 'cup' && Math.abs(q.x - p.x * G) < 60 && q.y > p.y * G && q.y < p.y * G + 100) { near = 0; best = p; }   // it is hollow
         MR.pieceTypes[p.type].bars(p, 0).forEach(function (s) {
           var d = MR.pointToBar(q.x, q.y, s) - s.r;
           if (d < near) { near = d; best = p; }
@@ -100,10 +94,13 @@
       }
       if (!spot || !free) { spot = null; el.addMenu.hidden = true; }
       var many = TYPES.filter(function (t) { return builder.level.supply[t]; }).length > ONE_ROW;
+      var set = !builder.left('ball') && !builder.left('cup');   // both on the page: that tab has done its job
+      if (set && kind === 'basics') kind = 'ramps';
+      el.kind.basics.disabled = set;
       el.kinds.hidden = !many; el.addMenu.className = 'menu pieces' + (many ? ' many' : '');
       KINDS.forEach(function (k) { el.kind[k].setAttribute('aria-pressed', String(k === kind)); });
       TYPES.forEach(function (t) {
-        el.add[t].button.hidden = !builder.level.supply[t];
+        el.add[t].button.hidden = !builder.level.supply[t] || (MR.pieceTypes[t].fixture && !builder.left(t));
         el.tray[t].button.hidden = !builder.level.supply[t] || (many && MR.pieceTypes[t].group !== kind);
         var left = builder.left(t) - (carry && carry.from === null && carry.piece.type === t ? 1 : 0);
         showLeft(el.tray[t], t, left);
@@ -136,6 +133,7 @@
     // ---- Carrying a piece ----
     function middle(p) {
       if (p.type === 'curve') return { x: (p.flip ? -1 : 1) * p.size * G / 3, y: p.size * G * 2 / 3 };
+      if (p.type === 'cup') return { x: 0, y: 50 };
       if (p.type === 'loop') return { x: 0, y: -p.size * G };
       if (p.type === 'jump') return { x: (p.flip ? -1 : 1) * 100, y: 70 };
       return p.type === 'ramp' ? { x: (p.flip ? -1 : 1) * p.w * G / 2, y: p.h * G / 2 } : { x: 0, y: 0 };
@@ -150,7 +148,7 @@
       carry = { piece: Object.assign({}, piece), from: from, grab: grab || middle(piece), click: click, ok: false };
       selected = null; spot = null; press = null;
       follow(); refresh(); sound.lift();
-      game.say('R turns it, F flips it, Esc puts it back');
+      game.say(MR.pieceTypes[piece.type].fixture ? 'Put it anywhere there is room' : 'R turns it, F flips it, Esc puts it back');
     }
     function letGo() { carry = null; game.say(''); refresh(); }
     function putDown() {
@@ -207,7 +205,6 @@
       var h = handleAt(mouse), p;
       if (h) {
         pull = { handle: h, was: Object.assign({}, builder.find(h.id)) };
-        if (h.kind === 'start') { selected = null; pull.dx = mouse.x - builder.start().x * G; pull.dy = mouse.y - builder.start().y * G; }
         spot = null; builder.begin(); refresh(); return;
       }
       p = pieceAt(mouse);
@@ -216,8 +213,7 @@
     root.addEventListener('pointermove', function (e) {
       Object.assign(mouse, point(e)); mouse.inside = e.target === el.canvas;
       if (pull) {
-        if (pull.handle.kind === 'start') builder.moveStart(Math.round((mouse.x - pull.dx) / G), Math.round((mouse.y - pull.dy) / G));
-        else if (pull.handle.kind === 'aim') builder.change(pull.handle.id, aimFrom(builder.find(pull.handle.id), mouse.x, mouse.y));
+        if (pull.handle.kind === 'aim') builder.change(pull.handle.id, aimFrom(builder.find(pull.handle.id), mouse.x, mouse.y));
         else MR.edits.rampEnd(pull.was, pull.handle.high, mouse.x, mouse.y).slice(0, 5).some(function (o) { return builder.change(pull.handle.id, o.to); });
       } else if (carry) follow();
       else if (press && Math.hypot(mouse.x - press.x, mouse.y - press.y) > 6) {
@@ -251,7 +247,7 @@
     button(el.stop, game.stop);
     el.swing.addEventListener('pointerdown', function (e) { if (e.button === 0) game.flip(); });   // at once, not when the finger lifts
     el.swing.addEventListener('click', function (e) { if (e.detail) el.swing.blur(); else game.flip(); });   // Enter on the keyboard
-    button(el.starter, function () { cancel(); game.touched(); game.starter(); });
+    button(el.starter, function () { cancel(); game.touched(); game.starter(); kind = KINDS[0]; refresh(); });
     button(el.mute, game.mute);
     button(el.undo, function () { game.touched(); act.undo(); });
     button(el.redo, function () { game.touched(); act.redo(); });

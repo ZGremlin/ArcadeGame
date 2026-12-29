@@ -45,10 +45,10 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
 /* Takes the tray's place during a run, when there is a flipper to swing. */
 #swing { position: relative; width: 460px; height: 74px; margin: 0 auto; padding: 0; font-size: 42px; background: #d9574b; color: #fff; }
 #swing::before { content: ''; position: absolute; inset: -80px -40px -12px; } /* taps near it count too, for thumbs on a phone */
-#kinds { display: flex; flex-direction: column; gap: 3px; margin-left: auto; }
+#kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 4px; margin-left: auto; }
 #kinds + #tray { margin-left: 0; }
 #kinds[hidden] + #tray { margin-left: auto; }
-#kinds button { width: 92px; height: 25px; padding: 0; font-size: 19px; border-width: 2px; border-radius: 9px 7px 10px 7px; box-shadow: none; background: #e3d6b4; }
+#kinds button { width: 77px; height: 36px; padding: 0; font-size: 18px; border-width: 2px; border-radius: 9px 7px 10px 7px; box-shadow: none; background: #e3d6b4; }
 #kinds button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
 
 #levels { position: absolute; inset: 0 0 auto; height: 48px; padding: 6px 16px 0; display: flex; gap: 8px; background: #e3d6b4; border-bottom: 3px solid var(--ink); }

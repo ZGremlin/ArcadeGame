@@ -18,7 +18,7 @@
   var message = '', messageUntil = 0;
 
   function parkMarble() {
-    var s = builder.start();
+    var s = builder.start() || { x: 1, y: 1 };
     marble.x = before.x = s.x * C.CELL; marble.y = before.y = s.y * C.CELL; marble.roll = 0;
   }
   function replan() {
@@ -51,12 +51,14 @@
       return run.world.flippers.length ? 'Press FLIPPER or Space to swing it' : '';
     }
     if (mode === 'ready' && level.opening && builder.tower.pieces.length <= level.opening.length) return 'Press DROP to see where the marble goes, then build on from there';
-    if (mode === 'ready' && level.moveStart) return 'Click an empty square to add a piece. Drag the start to move it';
+    if (mode === 'ready' && !builder.start()) return 'Drag the ball onto the page, or click where it should go';
+    if (mode === 'ready' && !builder.cup()) return 'Now place a cup to catch it, and build a way there';
     return mode === 'ready' ? 'Click an empty square to add a piece, or click a piece to change it' : '';
   }
   function showMode() {
     var busy = mode === 'running', i, dots = $('test').querySelectorAll('i');
-    $('drop').disabled = busy; $('test').disabled = busy || tests <= 0; $('stop').disabled = !busy; $('starter').disabled = busy;
+    var ball = !!builder.start();
+    $('drop').disabled = busy || !ball; $('test').disabled = busy || !ball || tests <= 0; $('stop').disabled = !busy; $('starter').disabled = busy;
     ['go-free', 'go-map', 'go-level'].forEach(function (id) { $(id).disabled = busy; });
     for (i = 0; i < dots.length; i++) dots[i].className = i < tests ? 'full' : '';
     $('test').title = tests > 0 ? 'Practice run without a score. ' + tests + ' left' : 'No tests left. DROP refills them';
@@ -90,7 +92,7 @@
   // ---- Runs ----
   var record = false;
   function begin(asPractice) {
-    if (mode === 'running') return;
+    if (mode === 'running' || !builder.start()) return;
     practice = asPractice;
     if (practice) { tests--; MR.storage.saveTests(tests); }
     run = new MR.Run(builder.tower, level); stars = 0; clock = new MR.Clock(); flipWaiting = false; record = false;
@@ -125,7 +127,7 @@
     flip: function () { if (mode === 'running') flipWaiting = true; },
     starter: function () {
       builder.replace(MR.freshTower(level));
-      game.say(level.targets ? 'Back to the beginning. Undo brings your pieces back.' : 'Starter tower is back. Undo brings yours back.');
+      game.say(level.targets ? 'Back to the beginning. Undo brings your pieces back.' : 'The page is empty. Undo brings everything back.');
     },
     mute: function () { sound.setMuted(!sound.muted); MR.storage.saveMute(sound.muted); showMute(); }
   };
@@ -162,8 +164,8 @@
     $('targets').innerHTML = level.targets ? [null].concat(level.targets).map(function (t, i) {
       return '<span>' + star(true).repeat(i + 1) + ' ' + (t ? number(t) : 'cup') + '</span>';
     }).join('') : '';
-    $('starter').innerHTML = level.targets ? 'Start<br>over' : 'Starter<br>tower';
-    $('starter').title = level.targets ? 'Put this level back how it began' : 'Put the starter tower back';
+    $('starter').innerHTML = level.targets ? 'Start<br>over' : 'Clear<br>all';
+    $('starter').title = level.targets ? 'Put this level back how it began' : 'Take everything off the page';
   }
   function openMap(on) {
     if (mode === 'running' || on === mapOpen) return;
@@ -217,7 +219,7 @@
   }
   var rows = {};                    // the add menu's rows, one for each kind of piece
   var parts = { canvas: $('board'), pieceMenu: $('piece-menu'), addMenu: $('add-menu'), tray: {}, add: {}, kinds: $('kinds'), kind: {} };
-  ['ramps', 'launch', 'move'].forEach(function (k) {
+  ['basics', 'ramps', 'launch', 'move'].forEach(function (k) {
     parts.kind[k] = $('kind-' + k); rows[k] = document.createElement('div'); $('add-menu').appendChild(rows[k]);
   });
   ['drop', 'test', 'stop', 'swing', 'starter', 'mute', 'undo', 'redo', 'move', 'turn', 'flip', 'length', 'remove'].forEach(function (id) { parts[id] = $(id); });
@@ -229,7 +231,7 @@
   builder.onChange = function () {
     if (!builder.heldBack) MR.storage.saveTower(level, builder.tower);
     if (mode !== 'running') parkMarble();
-    scene.towerChanged(); replan(); controls.refresh();
+    scene.towerChanged(); replan(); showMode();
   };
   $('result').addEventListener('click', game.touched);
 
@@ -271,6 +273,8 @@
 
     var view = controls.view();
     view.tower = builder.tower; view.level = level; view.run = run; view.marble = marble; view.mode = mode; view.camera = camera; view.seconds = seconds;
+    var ball = builder.start();                 // nothing to draw before there is a ball, or while it is being carried
+    view.noMarble = mode === 'ready' && (!ball || (level.open && ball.id === view.skip));
     view.paths = mode !== 'running' ? plan(view) : [];
     scene.draw(view);
     root.requestAnimationFrame(frame);

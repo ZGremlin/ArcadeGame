@@ -10,18 +10,18 @@
 
 ## Levels
 
-- **Sandbox** is the open page: every piece, as many as you like, and a starter tower to play with. Drag the start (or its yellow dot) to drop the marble from anywhere.
+- **Sandbox** opens as an empty page. Place the ball where it should drop from, a cup where it should land, and as many of every other piece as you like. DROP works as soon as there is a ball. **Clear all** empties the page again.
 - **Twenty levels**, slowly getting harder, each have their own start, cup and pieces. **All levels** opens the page for picking one. Reaching the cup earns one star; the score targets earn two and three. Nothing is locked.
 - Each level opens with a piece or two placed, so you can DROP right away and build on from there.
 - After a run, a pencil line shows where the marble went.
 
 ## Building
 
-- Drag a piece up from the tray, or click an empty square and pick one. In the sandbox the tray has three tabs: Ramps, Launchers and Movers.
+- Drag a piece up from the tray, or click an empty square and pick one. In the sandbox the tray has four tabs: Ball and cup, Ramps, Launchers and Movers.
 - Click a piece to move, rotate, flip or remove it. You can also just drag it. Dropping it on the tray removes it.
-- **Yellow dots** can be dragged: they aim cannons and slingshots, move the sandbox's start, and a clicked ramp has one at each end.
+- **Yellow dots** can be dragged: they aim cannons and slingshots, and a clicked ramp has one at each end.
 - Keys: **R** rotate, **F** flip, **Delete** remove, **Esc** cancel, **Ctrl+Z** undo, **Ctrl+Y** redo, **M** mute.
-- **Starter tower** (or **Start over** in a level) goes back to the beginning. Undo returns yours.
+- **Clear all** (or **Start over** in a level) goes back to the beginning. Undo returns yours.
 
 ## Pieces
 
@@ -49,7 +49,7 @@ Each level's best score, stars and tower are remembered in the browser.
 | `js/pieces.js`, `js/machines.js` | The first five pieces, the nine later ones, and what each does |
 | `js/physics.js` | Marble movement |
 | `js/scoring.js` | Points and multiplier |
-| `js/tower.js` | The starter tower, and saving in the browser |
+| `js/tower.js` | Saving in the browser |
 | `js/builder.js` | Building rules, supply limits, undo and redo |
 | `js/ink.js`, `js/draw-pieces.js`, `js/draw-machines.js`, `js/draw.js` | Drawing |
 | `js/camera.js` | Following the marble |
@@ -60,5 +60,5 @@ Each level's best score, stars and tower are remembered in the browser.
 
 ## Status
 
-Proof of concept done, plus round 1: three test levels, an easier flipper and the last-run line. The levels then got an opening piece each, a gentler third level, and a slim result strip that keeps the run in view. After that came the full set of twelve levels, then nine new pieces, a sandbox with endless pieces and a movable start, and eight levels for the new pieces.
+Proof of concept done, plus round 1: three test levels, an easier flipper and the last-run line. The levels then got an opening piece each, a gentler third level, and a slim result strip that keeps the run in view. After that came the full set of twelve levels, then nine new pieces, a sandbox that starts empty and has endless pieces, and eight levels for the new pieces.
 Next is a playtest with people who haven't seen it.

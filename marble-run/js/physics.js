@@ -7,7 +7,8 @@
   function World(tower, level) {
     var self = this;
     this.level = level = level || MR.levels[0];
-    var start = MR.startOf(tower, level);
+    var start = MR.startOf(tower, level) || { x: 1, y: 1 };
+    this.cup = MR.cupOf(tower, level);
     this.tick = 0;
     this.distance = 0;
     this.ending = null;       // 'cup' | 'left' | 'stopped' | 'time'
@@ -19,7 +20,7 @@
     this.touching = null;     // last surface touched this tick, for rolling
     this.stillX = this.marble.x; this.stillY = this.marble.y; this.stillTicks = 0;
     // Always in the same order, so it can't matter which piece was placed first.
-    this.bodies = tower.pieces.slice().sort(function (a, b) {
+    this.bodies = tower.pieces.filter(function (p) { return !MR.pieceTypes[p.type].fixture; }).sort(function (a, b) {
       return a.x - b.x || a.y - b.y || (a.type < b.type ? -1 : a.type > b.type ? 1 : (a.w - b.w) || (a.h - b.h) || a.flip - b.flip || (a.size || 0) - (b.size || 0));
     }).map(function (p) {
       var type = MR.pieceTypes[p.type];
@@ -29,7 +30,7 @@
         swing: 0, swingMode: 'rest', swingRate: 0, holdTicks: 0, swingUsed: false, lastGust: -1000
       };
     });
-    this.bodies.push({ piece: null, type: { bounce: 0.2 }, bars: MR.cupBars(level.cup), shots: 0, lastTouch: -1000 });
+    if (this.cup) this.bodies.push({ piece: null, type: { bounce: 0.2 }, bars: MR.cupBars(this.cup), shots: 0, lastTouch: -1000 });
     this.flippers = this.bodies.filter(function (b) { return b.piece && b.piece.type === 'flipper'; });
     this.movers = this.bodies.filter(function (b) { return b.piece && (b.type.move || b.piece.type === 'flipper'); });
     this.fans = this.bodies.filter(function (b) { return b.type.blow; });
@@ -235,7 +236,7 @@
     var m = this.marble, R = C.MARBLE_R;
     if (this.held) return;
     if (this.jammed) this.ending = 'stopped';
-    else if (MR.inCup(this.level.cup, m.x, m.y)) this.ending = 'cup';
+    else if (this.cup && MR.inCup(this.cup, m.x, m.y)) this.ending = 'cup';
     else if (m.x < -R || m.x > C.WIDTH + R || m.y < -R || m.y > C.HEIGHT + R) this.ending = 'left';
     else {
       var dx = m.x - this.stillX, dy = m.y - this.stillY;

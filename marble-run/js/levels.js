@@ -15,9 +15,9 @@
   function cannon(id, x, y, angle, power) { return { id: id, type: 'cannon', x: x, y: y, angle: angle, power: power }; }
 
   MR.levels = [
-    // The sandbox: every piece, as many as you like, and a start you can drag anywhere.
-    { id: 'free', name: 'Sandbox', start: { x: 2, y: 1 }, cup: { x: 29, y: 14 }, moveStart: true,
-      supply: { ramp: MANY, curve: MANY, jump: MANY, loop: MANY, pinwheel: MANY, spring: MANY, cannon: MANY, flipper: MANY,
+    // The sandbox: an empty page. The player places the ball and the cup too, and has as many other pieces as they like.
+    { id: 'free', name: 'Sandbox', open: true,
+      supply: { ball: 1, cup: 1, ramp: MANY, curve: MANY, jump: MANY, loop: MANY, pinwheel: MANY, spring: MANY, cannon: MANY, flipper: MANY,
         sling: MANY, glove: MANY, seesaw: MANY, bucket: MANY, ferris: MANY, fan: MANY } },
 
     { id: 'steps', name: 'Down the steps', start: { x: 3, y: 1 }, cup: { x: 22, y: 14 },
@@ -68,8 +68,13 @@
     return MR.levels.filter(function (l) { return l.id === id; })[0] || MR.levels[0];
   };
 
-  // Where the marble drops from. Only the sandbox lets the player move it.
-  MR.startOf = function (tower, level) { return (level.moveStart && tower.start) || level.start; };
+  // The ball's start and the cup: fixed in a level, but two more pieces on the sandbox page (or null, not placed yet).
+  function placed(tower, type) { return tower.pieces.filter(function (p) { return p.type === type; })[0] || null; }
+  MR.startOf = function (tower, level) { return level.open ? placed(tower, 'ball') : level.start; };
+  MR.cupOf = function (tower, level) { return level.open ? placed(tower, 'cup') : level.cup; };
+  MR.fixtures = function (level) { // a level's own two, in the shape of pieces
+    return level.open ? [] : [{ id: 0, type: 'ball', x: level.start.x, y: level.start.y }, { id: 0, type: 'cup', x: level.cup.x, y: level.cup.y }];
+  };
 
   // Stars need the cup. The second and third also need the score.
   MR.starsFor = function (level, ending, score) {
@@ -78,7 +83,7 @@
   };
 
   MR.freshTower = function (level) {
-    return level.opening ? { pieces: JSON.parse(JSON.stringify(level.opening)) } : MR.starterTower();
+    return { pieces: JSON.parse(JSON.stringify(level.opening || [])) };
   };
 
   // One plain tip on how to do better. score is a finished MR.Score.

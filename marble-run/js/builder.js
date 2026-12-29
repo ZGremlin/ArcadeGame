@@ -69,8 +69,10 @@
     var m = box(a), n = box(b);
     return m[0] < n[2] + 20 && n[0] < m[2] + 20 && m[1] < n[3] + 20 && n[1] < m[3] + 20;
   }
+  function inside(ball, cup) { return cup.type === 'cup' && Math.abs(ball.x - cup.x) <= 1 && ball.y >= cup.y && ball.y <= cup.y + 2; }
   function clash(p, q) {
     var a = room(p), b = room(q);
+    if ((p.type === 'ball' && inside(p, q)) || (q.type === 'ball' && inside(q, p))) return true;
     if (!near(a, b)) return false;
     if (track(p) && track(q)) return MR.pieceTypes[p.type].hoop || MR.pieceTypes[q.type].hoop ? hoopClash(p, a, q, b) : trackClash(a, b);
     var ramp = track(p) ? p : track(q) ? q : null, other = ramp === p ? q : p;
@@ -86,12 +88,7 @@
     return a.some(function (s) { return b.some(function (t) { return gap(s, t) < -1; }); });
   }
 
-  function cupRoom(cup) {
-    var x = cup.x * G, y = cup.y * G;
-    return MR.cupBars(cup).concat({ ax: x - 66, ay: y, bx: x + 66, by: y, r: 4 });
-  }
-
-  function put(tower, from) { tower.pieces = from.pieces; if (from.start) tower.start = from.start; else delete tower.start; }
+  function put(tower, from) { tower.pieces = from.pieces; }
   function copy(o) { return JSON.parse(JSON.stringify(o)); }
 
   function Builder(tower, level) {
@@ -112,33 +109,16 @@
     return (this.level.supply[type] || 0) - this.tower.pieces.filter(function (p) { return p.type === type; }).length;
   };
 
-  B.start = function () { return MR.startOf(this.tower, this.level); };
-  // The sandbox's start can go anywhere the marble has room.
-  B.startFits = function (x, y) {
-    var cup = this.level.cup, inside = Math.abs(x - cup.x) <= 1 && y >= cup.y && y <= cup.y + 2;
-    return x >= 1 && x < C.COLS && y >= 1 && y < C.ROWS && !inside &&
-      cupRoom(this.level.cup).every(function (s) { return pointToBar(x * G, y * G, s) > C.MARBLE_R + s.r + 2; }) &&
-      this.tower.pieces.every(function (q) {
-        return room(q).every(function (s) { return pointToBar(x * G, y * G, s) > C.MARBLE_R + s.r + 2; });
-      });
-  };
-  B.moveStart = function (x, y) {
-    var now = this.start();
-    if (!this.level.moveStart) return false;
-    if (now.x === x && now.y === y) return true;
-    if (!this.startFits(x, y)) return false;
-    this.apply(function (t) { t.start = { x: x, y: y }; });
-    return true;
-  };
+  B.start = function () { return MR.startOf(this.tower, this.level); };   // null until the sandbox has a ball
+  B.cup = function () { return MR.cupOf(this.tower, this.level); };
 
   // Would this piece fit? A piece never clashes with itself (same id).
   B.fits = function (p) {
-    var bars = room(p), start = this.start(), ok = bars.every(function (s) {
-      return s.ax >= 0 && s.bx >= 0 && s.ax <= C.WIDTH && s.bx <= C.WIDTH && s.ay >= 0 && s.by >= 0 && s.ay <= C.HEIGHT && s.by <= C.HEIGHT &&
-        pointToBar(start.x * G, start.y * G, s) > C.MARBLE_R + s.r + 2;
-    });
-    return ok && !cupRoom(this.level.cup).some(function (c) { return bars.some(function (s) { return gap(c, s) < -1; }); }) &&
-      !this.tower.pieces.some(function (q) { return q.id !== p.id && clash(p, q); });
+    var type = MR.pieceTypes[p.type];
+    if (type.fixture && type.valid && !type.valid(p)) return false;
+    return room(p).every(function (s) {
+      return s.ax >= 0 && s.bx >= 0 && s.ax <= C.WIDTH && s.bx <= C.WIDTH && s.ay >= 0 && s.by >= 0 && s.ay <= C.HEIGHT && s.by <= C.HEIGHT;
+    }) && !MR.fixtures(this.level).concat(this.tower.pieces).some(function (q) { return q.id !== p.id && clash(p, q); });
   };
 
   // ---- Making changes ----

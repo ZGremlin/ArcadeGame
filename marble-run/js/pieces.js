@@ -30,6 +30,19 @@
   };
 
   MR.pieceTypes = {
+    // The ball and the cup. The sandbox has one of each to place; a level has its own. The marble never "hits" these as pieces.
+    ball: { // { x, y } : the middle of the marble before it drops
+      label: 'Ball', group: 'basics', fixture: true, launches: 0, bounce: 0,
+      valid: function (p) { return p.x >= 1 && p.x < C.COLS && p.y >= 1 && p.y < C.ROWS; },
+      bars: function (p) { return [bar(p.x * G, p.y * G, p.x * G, p.y * G, C.MARBLE_R + 3)]; },
+      turns: function () { return []; }, mirror: function () { return null; }
+    },
+    cup: { // { x, y } : the middle of its mouth
+      label: 'Cup', group: 'basics', fixture: true, launches: 0, bounce: 0.2,
+      bars: function (p) { return MR.cupBars(p); },
+      room: function (p) { return [bar(p.x * G - 66, p.y * G, p.x * G + 66, p.y * G, 4)]; },
+      turns: function () { return []; }, mirror: function () { return null; }
+    },
     ramp: { // { x, y, w, h, flip } : (x,y) is the high end
       label: 'Ramp', group: 'ramps', launches: 0, track: true,
       bars: function (p) {
@@ -137,7 +150,6 @@
     }
   };
 
-  // The finish cup belongs to the level, so it is not one of the placeable pieces.
   MR.cupBars = function (cup) {
     var x = cup.x * G, y = cup.y * G;
     return [

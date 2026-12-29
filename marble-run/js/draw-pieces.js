@@ -194,7 +194,7 @@
     }
   };
   // Where the marble starts: a small open chute.
-  MR.art.start = {
+  MR.art.ball = {
     behind: function (ctx, start) {
       var x = start.x * G, y = start.y * G;
       ink.shape(ctx, [[x - 20, y - 26], [x + 20, y - 26], [x + 20, y + 14], [x - 20, y + 14]], '#efe3c6', { seed: 31, w: 1.8, pools: 3 });
@@ -204,7 +204,7 @@
       ink.shape(ctx, [[x - 25, y - 28], [x - 17, y - 28], [x - 15, y + 15], [x - 21, y + 15]], '#c9ad7a', { seed: 32, w: 2.4, pools: 2 });
       ink.shape(ctx, [[x + 25, y - 28], [x + 17, y - 28], [x + 15, y + 15], [x + 21, y + 15]], '#c9ad7a', { seed: 33, w: 2.4, pools: 2 });
       var edge = start.x > C.COLS - 3;      // no room beside it, so the word goes underneath
-      if (!unnamed) ink.text(ctx, 'start', edge ? x - 4 : x + 52, edge ? y + 30 : y - 8, 21, 'rgba(43,38,34,0.75)');
+      if (!unnamed) ink.text(ctx, 'start', edge ? x - 4 : x + 58, edge ? y + 30 : y - 8, 21, 'rgba(43,38,34,0.75)');
     }
   };
 
@@ -212,6 +212,7 @@
   MR.drawPiece = function (ctx, p) {
     var art = MR.art[p.type];
     if (art.behind) art.behind(ctx, p);
+    if (p.type === 'ball') MR.drawMarble(ctx, p.x * G, p.y * G, 0);
     var look = { shots: C.LAUNCHES, time: 0, kick: 0 };
     if (art.air) art.air(ctx, p, 0);
     if (art.live) art.live(ctx, p, look);
