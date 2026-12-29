@@ -73,6 +73,7 @@ MR.springAngles.forEach(tilt => shapes.push(['spring', [{ type: 'spring', x: 16,
 [false, true].forEach(flip => {
   ['jump', 'seesaw', 'bucket', 'ferris'].forEach(type => shapes.push([type, [{ type, x: 16, y: 9, flip }]]));
   [2, 5].forEach(size => shapes.push(['curve', [{ type: 'curve', x: 16, y: 9, size, flip }]]));
+  [2, 3].forEach(size => shapes.push(['loop', [{ type: 'loop', x: 16, y: flip ? 9 : 11, size }]]));
   [0, 45].forEach(tilt => shapes.push(['glove', [{ type: 'glove', x: 16, y: 9, tilt, flip }]]));
   // A see-saw closing on the marble from above and below
   shapes.push(['squeeze', [{ type: 'seesaw', x: 16, y: 9, flip }, { type: 'ramp', x: 13, y: 11, w: 6, h: 0, flip: false }]]);
@@ -128,6 +129,29 @@ Object.keys(tally).forEach(n => { const t = tally[n];
   check('a Ferris wheel carries the marble over the top and lets go once', rides === 10, rides + '/10');
   check('a glove punches the marble forward', [0, 15, 30, 45].every(tilt => [false, true].every(flip => { const q = at([{ type: 'glove', x: 16, y: 12, tilt, flip }], 16, 4); return q.log.launch >= 1 && q.log.launch <= 2 && q.vx * (flip ? -1 : 1) > 300; })));
   check('a slingshot throws the way it points', [30, 60, 120, 150].every(angle => { const q = at([{ type: 'sling', x: 16, y: 12, angle, power: 8 }], 16, 4); return q.log.launch === 1 && (q.x - 640) * (angle < 90 ? 1 : -1) > 100; }));
+  // Loops: a run-up of every height, from both sides, through a curve
+  [2, 3].forEach(size => { let ok = true; const got = [];
+    for (let h = 0; h <= 9; h++) { const res = [false, true].map(flip => { const d = flip ? -1 : 1, r = 3;
+      return at([{ type: 'curve', x: 16 - d * (size + r), y: 15 - r, size: r, flip }, { type: 'loop', x: 16, y: 15, size }], 16 - d * (size + r - 1), 13 - r - h + 1); });
+      const round = res.map((q, i) => !!q.log.looped && (q.x - 640) * (i ? -1 : 1) > 0);
+      if (round[0] !== round[1] || res.some(q => q.log.looped > 1)) ok = false;
+      got.push(round[0]); }
+    const first = got.indexOf(true);
+    const slow = [false, true].map(flip => { const d = flip ? -1 : 1;
+      return at([{ type: 'ramp', x: 16 - d * (size + 6), y: 14, w: 6, h: 1, flip }, { type: 'loop', x: 16, y: 15, size }], 16 - d * (size + 5), 13); });
+    if (slow.some(q => q.log.looped || !q.log.catch)) ok = false;                 // went in, but never round
+    check('a ' + (size === 2 ? 'small' : 'big') + ' loop needs a run-up, works both ways and never holds on to a marble', ok && first >= 0 && got.slice(first).every(Boolean), got.map(g => g ? 'round' : 'back').join(' ')); });
+  // Low ground on both sides of a loop: a slow marble must come to rest, not rock until time runs out
+  let slowest = 0; [2, 3].forEach(size => [1, 2, 3].forEach(h => [2, 4].forEach(up => {
+    const pieces = [{ id: 1, type: 'ramp', x: 10 - size, y: 14 - h, w: 6, h, flip: false }, { id: 2, type: 'loop', x: 16, y: 14, size }, { id: 3, type: 'ramp', x: 22 + size, y: 14 - h, w: 6, h, flip: true }];
+    const r = new MR.Run({ pieces, start: { x: 11 - size, y: 14 - h - up } }); while (!r.world.ending) r.step(false);
+    slowest = Math.max(slowest, r.world.tick * C.DT); })));
+  check('a marble caught in a dip with a loop settles', slowest < 25, 'longest ' + slowest.toFixed(1) + 's');
+  const energy = [['curve', { size: 4, flip: false }], ['jump', { flip: false }]].every(([type, more]) => [0, 1, 2, 3, 4].every(dx => {
+    const r = new MR.Run({ pieces: [Object.assign({ id: 1, type, x: 10, y: 8 }, more)], start: { x: 10 + dx, y: 4 } }); let high = 0;
+    while (!r.world.ending) { r.step(false); const m = r.world.marble; high = Math.max(high, (m.vx * m.vx + m.vy * m.vy) / 2 - 900 * (m.y - 160)); }
+    return high < 9000; }));
+  check('a shaped ramp never gives the marble free speed', energy);
   const blown = at([{ type: 'fan', x: 14, y: 10, angle: 0 }], 16, 4), wall = at([{ type: 'fan', x: 14, y: 10, angle: 0 }, { type: 'ramp', x: 15, y: 8, w: 3, h: 2, flip: false }, { type: 'ramp', x: 18, y: 10, w: 3, h: 2, flip: true }], 20, 4);
   check('a fan pushes a falling marble, counts as a piece used, and is blocked by a wall', blown.x > 800 && blown.touched === 1 && !wall.log.gust && Math.abs(wall.x - 800) < 1, 'pushed ' + Math.round(blown.x - 640) + ' px');
   const w = new MR.World({ pieces: [{ type: 'flipper', id: 1, x: 1, y: 5, flip: false }] }); let n = 0;
@@ -212,7 +236,7 @@ Object.keys(tally).forEach(n => { const t = tally[n];
   const oddStart = JSON.stringify({ pieces: [], start: { x: 99, y: 'a' } }); store['marble-run.tower.v1'] = oddStart;
   check('a damaged start is ignored', MR.storage.loadTower(MR.levels[0]) === null);
   const all = new MR.Builder({ pieces: [] }); Object.keys(MR.pieceTypes).forEach((t, i) => all.add(all.fitNear(t, 4 + (i % 5) * 6, 4 + Math.floor(i / 5) * 5))); all.moveStart(31, 1);
-  MR.storage.saveTower(MR.levels[0], all.tower); check('all thirteen pieces and a moved start save and load', all.tower.pieces.length === 13 && JSON.stringify(MR.storage.loadTower(MR.levels[0])) === snap(all));
+  MR.storage.saveTower(MR.levels[0], all.tower); check('all fourteen pieces and a moved start save and load', all.tower.pieces.length === 14 && JSON.stringify(MR.storage.loadTower(MR.levels[0])) === snap(all));
   MR.storage.saveTower(MR.levels[0], e.tower); check('a tower saves and loads unchanged', JSON.stringify(MR.storage.loadTower(MR.levels[0])) === snap(e));
 }
 // 7. Levels: an answer worth three stars exists for each, and always scores the same

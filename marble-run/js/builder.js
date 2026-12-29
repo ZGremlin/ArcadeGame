@@ -52,6 +52,13 @@
     }
     return a.some(function (s) { return b.some(function (t) { return rampClash(s, t); }); }) || middle(a, b) || middle(b, a);
   }
+  // A loop: ramps may join the ends of its track, but nothing may touch the ring or the ride inside.
+  function hoopClash(p, a, q, b) {
+    var hp = MR.pieceTypes[p.type].hoop, hq = MR.pieceTypes[q.type].hoop;
+    return a.some(function (s, i) {
+      return b.some(function (t, j) { return (!hp || !i) && (!hq || !j) ? rampClash(s, t) : gap(s, t) < -1; });
+    });
+  }
   function track(p) { return MR.pieceTypes[p.type].track; }
   function near(a, b) { // a quick check first, so a page full of pieces stays quick to build on
     function box(s) {
@@ -65,10 +72,10 @@
   function clash(p, q) {
     var a = room(p), b = room(q);
     if (!near(a, b)) return false;
-    if (track(p) && track(q)) return trackClash(a, b);
+    if (track(p) && track(q)) return MR.pieceTypes[p.type].hoop || MR.pieceTypes[q.type].hoop ? hoopClash(p, a, q, b) : trackClash(a, b);
     var ramp = track(p) ? p : track(q) ? q : null, other = ramp === p ? q : p;
     if (ramp && other.type === 'flipper') {   // a ramp may lead straight onto the flipper's hinge
-      var all = MR.pieceTypes[ramp.type].bars(ramp), X = other.x * G, Y = other.y * G;
+      var all = MR.pieceTypes[ramp.type].bars(ramp).slice(0, MR.pieceTypes[ramp.type].hoop ? 1 : undefined), X = other.x * G, Y = other.y * G;
       var r = { ax: all[0].ax, ay: all[0].ay, bx: all[all.length - 1].bx, by: all[all.length - 1].by };
       if ((r.ax === X && r.ay === Y) || (r.bx === X && r.by === Y)) {
         // ...as long as it arrives from behind it or from above.

@@ -47,6 +47,40 @@
   };
   art.curve = shaped; art.jump = shaped;
 
+  // ---- Loop ----
+  // Low on each side the marble passes in front of the ring, so that part is painted behind it.
+  function ringPart(p, from, to, near, far) { // angles from the bottom, going up the left side
+    var R = p.size * G, X = p.x * G, Y = p.y * G - R, n = Math.max(6, Math.round(R * Math.abs(to - from) / 16)), a = [], b = [], i, t;
+    for (i = 0; i <= n; i++) {
+      t = from + (to - from) * i / n;
+      a.push([X - Math.sin(t) * (R + near), Y + Math.cos(t) * (R + near)]);
+      b.unshift([X - Math.sin(t) * (R + far), Y + Math.cos(t) * (R + far)]);
+    }
+    return a.concat(b);
+  }
+  art.loop = {
+    behind: function (ctx, p) {
+      var R = p.size * G, X = p.x * G, Y = p.y * G, open = Math.acos(MR.loopGap(p).cos), side;
+      for (side = -1; side <= 1; side += 2) { // two posts hold the ring up
+        ink.shape(ctx, [[X + side * (R - 2), Y - R], [X + side * (R + 8), Y - R], [X + side * (R + 8), Y + 34], [X + side * (R - 2), Y + 34]], COLOR.bracket, { seed: 6 + side, w: 2.2, pools: 3 });
+      }
+      ink.shape(ctx, ringPart(p, open - 0.1, TAU - open + 0.1, -16, 2), COLOR.rampInside, { seed: 5, w: 2.2, pools: 6 });
+      ink.shape(ctx, ringPart(p, -open - 0.05, open + 0.05, -7, 7), COLOR.rampInside, { seed: 8, w: 2.6, pools: 3 });
+      ink.shape(ctx, [[X - R, Y - 17], [X + R, Y - 17], [X + R, Y - 2], [X - R, Y - 2]], COLOR.rampInside, { seed: 9, w: 2.2, pools: 4 });
+    },
+    front: function (ctx, p) {
+      var R = p.size * G, X = p.x * G, Y = p.y * G, open = Math.acos(MR.loopGap(p).cos), i, t;
+      ink.shape(ctx, ringPart(p, open, TAU - open, -6, 8), COLOR.ramp, { seed: 12, w: 3.2, pools: 9 });
+      for (i = 0; i < 9; i++) {
+        t = 0.75 + i * 0.09;
+        ink.hatch(ctx, X + Math.sin(t) * (R + 6), Y - R + Math.cos(t) * (R + 6), 4, -3, -Math.sin(t) * 7 - 2, -Math.cos(t) * 7, 1, i + 3);
+      }
+      ink.shape(ctx, [[X - R - 5, Y - 8], [X + R + 5, Y - 8], [X + R + 7, Y], [X + R + 4, Y + 8], [X - R - 4, Y + 8], [X - R - 7, Y]], COLOR.ramp, { seed: 15, w: 3.2, pools: 7 });
+      ink.line(ctx, [[X - R + 2, Y - 4], [X + R - 2, Y - 4]], { seed: 4, w: 1, color: 'rgba(43,38,34,0.7)' });
+      ink.hatch(ctx, X + R - 40, Y + 1, 7, 0, -5, 6, 6, 5);
+    }
+  };
+
   // ---- See-saw ----
   art.seesaw = {
     behind: function (ctx, p) { ground(ctx, p.x * G, p.y * G + 38, 46, p.id); },

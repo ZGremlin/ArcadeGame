@@ -33,6 +33,7 @@
     SEESAW_LEN: 110, SEESAW_TILT: 14,             // half its length, and degrees either way
     SEESAW_HEFT: 2600, SEESAW_REST: 14000,        // how heavy the plank is, and the weight that keeps one end down
     SEESAW_FASTEST: 8,
+    LOOP_PULL: 0.65, LOOP_DRAG: 1.5,              // gravity inside a loop is gentler, so it needs less of a run-up
     BUCKET_TIP: 115, BUCKET_POUR: 190,
     SLING_MIN_SPEED: 320, SLING_SPEED_STEP: 45,
     FERRIS_R: 92, FERRIS_RING: 70, FERRIS_SEATS: 8,

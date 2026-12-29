@@ -89,9 +89,11 @@
       if (!p) selected = null;
       el.pieceMenu.hidden = true;
       if (p && free && !carry && !pull) {
+        el.flip.hidden = !MR.edits.flip(p);
         el.turn.hidden = !MR.edits.turns(p).length;
         el.length.hidden = !MR.edits.length(p);
-        el.length.textContent = p.type !== 'ramp' ? (p.size === 5 ? 'Smaller' : 'Bigger') : p.w === 6 ? 'Shorter' : 'Longer';
+        var sizes = MR.pieceTypes[p.type].sizes;
+        el.length.textContent = sizes ? (p.size === sizes[sizes.length - 1] ? 'Smaller' : 'Bigger') : p.w === 6 ? 'Shorter' : 'Longer';
         var b = MR.pieceBox(p), below = b.y1 + 20;
         el.pieceMenu.hidden = false;
         put(el.pieceMenu, (b.x0 + b.x1) / 2, below + el.pieceMenu.offsetHeight < C.HEIGHT - 6 ? below : b.y0 - 20 - el.pieceMenu.offsetHeight);
@@ -130,6 +132,7 @@
     // ---- Carrying a piece ----
     function middle(p) {
       if (p.type === 'curve') return { x: (p.flip ? -1 : 1) * p.size * G / 3, y: p.size * G * 2 / 3 };
+      if (p.type === 'loop') return { x: 0, y: -p.size * G };
       if (p.type === 'jump') return { x: (p.flip ? -1 : 1) * 100, y: 70 };
       return p.type === 'ramp' ? { x: (p.flip ? -1 : 1) * p.w * G / 2, y: p.h * G / 2 } : { x: 0, y: 0 };
     }
@@ -179,7 +182,7 @@
     var act = {
       move: function () { var p = current(); if (p && !carry) pickUp(p, p.id, null, true); },
       turn: function () { var p = current(); if (p) attempt(MR.edits.turns(p)); },
-      flip: function () { var p = current(); if (p) attempt([MR.edits.flip(p)]); },
+      flip: function () { var p = current(); if (p && MR.edits.flip(p)) attempt([MR.edits.flip(p)]); },
       length: function () { var p = current(); if (p && MR.edits.length(p)) attempt([MR.edits.length(p)]); },
       remove: function () {
         if (carry) { var from = carry.from; letGo(); if (from !== null) builder.remove(from); sound.lift(); return; }

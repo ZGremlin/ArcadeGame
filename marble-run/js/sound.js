@@ -78,6 +78,8 @@
       if (type === 'ferris') { this.tone('triangle', 460, 380, 0.07, 0.25); this.tone('sine', 920, 900, 0.1, 0.07, 0.05); }
       if (type === 'sling') { this.tone('triangle', 150, 90, 0.08, 0.3); this.tone('sawtooth', 130, 260, 0.36, 0.05, 0.08); }
       if (type === 'glove') { this.tone('triangle', 240, 150, 0.08, 0.35); this.tone('sine', 700, 1050, 0.09, 0.08, 0.1); }
+    } else if (e.kind === 'looped') {            // a quick double chirp for making it round
+      this.tone('sine', 660, 880, 0.09, 0.16); this.tone('sine', 880, 1320, 0.12, 0.16, 0.08);
     } else if (e.kind === 'pour') {
       if (type === 'bucket') { this.tone('triangle', 230, 340, 0.12, 0.22); this.tone('triangle', 200, 150, 0.08, 0.25, 0.1); }
       else { this.tone('sine', 1319, 1319, 0.26, 0.13); this.tone('triangle', 380, 260, 0.07, 0.22); }

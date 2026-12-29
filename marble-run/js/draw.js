@@ -82,11 +82,11 @@
   Scene.prototype.watch = function (run, news) {
     var self = this, m = run.world.marble;
     var hidden = run.world.held && run.world.held.piece.type === 'cannon';   // out of sight in the barrel
-    if (run.world.tick % 4 === 0 && !run.world.held) {
+    if (run.world.tick % 4 === 0 && (!run.world.held || run.world.held.piece.type === 'loop')) {
       this.trail.push({ x: m.x, y: m.y, v: Math.hypot(m.vx, m.vy) });
       if (this.trail.length > 22) this.trail.shift();
     }
-    if (run.world.held) this.trail.length = 0;
+    if (run.world.held && run.world.held.piece.type !== 'loop') this.trail.length = 0;
     if (run.world.tick % 5 === 0 || run.world.ending) {
       this.last.push(hidden ? null : { x: m.x, y: m.y }); this.lineDirty = true;
     }
@@ -319,7 +319,7 @@
   MR.pieceIcon = function (type, w, h) {
     var c = sheet(), x = c.getContext('2d'), k = 2, p = MR.freshPiece(type, 0, 0);
     var fit = { ramp: [0.42, -60, -10], pinwheel: [0.6, 0, 0], spring: [0.8, 0, 16], cannon: [0.44, -10, 6], flipper: [0.62, -36, -10],
-      curve: [0.33, -56, -66], jump: [0.33, -100, -66], seesaw: [0.33, 0, -10], bucket: [0.5, 0, -10], sling: [0.55, -4, -2], ferris: [0.22, 0, -12], glove: [0.5, 0, 14], fan: [0.5, 2, -6] }[type];
+      curve: [0.33, -56, -66], jump: [0.33, -100, -66], loop: [0.22, 0, 74], seesaw: [0.33, 0, -10], bucket: [0.5, 0, -10], sling: [0.55, -4, -2], ferris: [0.22, 0, -12], glove: [0.5, 0, 14], fan: [0.5, 2, -6] }[type];
     if (type === 'ramp') { p.w = 3; p.h = 1; }
     c.width = w * k; c.height = h * k; c.style.width = w + 'px'; c.style.height = h + 'px';
     x.setTransform(k * fit[0], 0, 0, k * fit[0], w * k / 2, h * k / 2); x.translate(fit[1], fit[2]);

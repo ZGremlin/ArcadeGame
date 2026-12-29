@@ -15,7 +15,7 @@
   MR.levels = [
     // The sandbox: every piece, as many as you like, and a start you can drag anywhere.
     { id: 'free', name: 'Sandbox', start: { x: 2, y: 1 }, cup: { x: 29, y: 14 }, moveStart: true,
-      supply: { ramp: MANY, curve: MANY, jump: MANY, pinwheel: MANY, spring: MANY, cannon: MANY, flipper: MANY,
+      supply: { ramp: MANY, curve: MANY, jump: MANY, loop: MANY, pinwheel: MANY, spring: MANY, cannon: MANY, flipper: MANY,
         sling: MANY, glove: MANY, seesaw: MANY, bucket: MANY, ferris: MANY, fan: MANY } },
 
     { id: 'steps', name: 'Down the steps', start: { x: 3, y: 1 }, cup: { x: 22, y: 14 },

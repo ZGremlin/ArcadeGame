@@ -1,4 +1,4 @@
-// The later pieces: two shaped ramps, a see-saw, a bucket, a slingshot, a Ferris wheel,
+// The later pieces: two shaped ramps, a loop, a see-saw, a bucket, a slingshot, a Ferris wheel,
 // a boxing glove and a fan. The first five are in pieces.js.
 //
 // Besides bars, bounce and hit (see pieces.js), a piece here may have:
@@ -35,7 +35,7 @@
     if (vn >= 0) return true;
     if (-vn > C.QUIET_HIT && -vn > speed * 0.3) return false;   // a real knock, not a bend
     m.vx -= vn * c.nx; m.vy -= vn * c.ny;
-    if (-vn > 12) {
+    if (-vn > 12 && -vn <= speed * 0.3) {                       // only round a bend: a soft landing gains nothing
       var now = Math.sqrt(m.vx * m.vx + m.vy * m.vy);
       if (now > 0) { m.vx *= speed / now; m.vy *= speed / now; }
     }
@@ -68,6 +68,63 @@
       return chain(pts);
     },
     mirror: function (p) { return { flip: !p.flip, x: p.x + (p.flip ? -5 : 5) }; }
+  };
+
+  // ---- Loop ----
+  // The ring is open at the bottom, where the track leads in and out. Inside, the marble
+  // rides the ring like a rail: gravity slows it going up and speeds it coming down.
+  // Without enough speed it rolls back out the way it came. It works from either side.
+  var LANE = 17.5;                                   // from the track to the middle of the marble
+  MR.loopGap = function (p) {                        // how far the opening reaches either side of the bottom
+    var r = p.size * G, c = 1 - 38 / r;
+    return { x: r * Math.sqrt(1 - c * c), cos: c };
+  };
+  T.loop = { // { x, y, size } : (x,y) is the bottom of the ring, size its radius in squares
+    label: 'Loop', group: 'ramps', launches: 0, bounce: 0.3, track: true, hoop: true, travels: true, sizes: [2, 3],
+    fresh: { size: 2 }, mirror: function () { return null; },   // both sides are the same
+    valid: function (p) { return T.loop.sizes.indexOf(p.size) >= 0; },
+    bars: function (p) {
+      var r = p.size * G, X = p.x * G, Y = p.y * G, gap = MR.loopGap(p), pts = [], n = 28, i, a, x, y;
+      for (i = 0; i <= n; i++) {                     // round from the left of the opening to the right
+        a = MR.rad(360 * i / n); x = -r * MR.sin(a); y = -r + r * MR.cos(a);
+        if (MR.cos(a) < gap.cos) pts.push([X + x, Y + y]);
+      }
+      pts.unshift([X - gap.x, Y - 38]); pts.push([X + gap.x, Y - 38]);
+      return [bar(X - r, Y, X + r, Y, C.RAMP_R, 'base')].concat(chain(pts, 'ring'));
+    },
+    room: function (p) {                             // nothing may stand where the marble rides
+      var r = p.size * G - LANE, X = p.x * G, Y = p.y * G - p.size * G, out = [], n = 20, i, a, b;
+      for (i = 0; i < n; i++) {
+        a = MR.rad(360 * i / n); b = MR.rad(360 * (i + 1) / n);
+        out.push(bar(X + r * MR.sin(a), Y + r * MR.cos(a), X + r * MR.sin(b), Y + r * MR.cos(b), C.MARBLE_R + 1));
+      }
+      return out;
+    },
+    hit: function (world, b, c) {
+      if (c.bar.name !== 'base') return false;
+      var m = world.marble, x = m.x - b.piece.x * G, v = m.vx, inside = MR.loopGap(b.piece).x - 5;
+      if (c.ny > -0.9 || Math.abs(x) > inside || Math.abs(v) < 40 || (Math.abs(x) > inside - 12 && x * v > 0)) return glide(world, b, c);
+      b.way = v > 0 ? 1 : -1; b.along = x * b.way; b.pace = Math.abs(v);
+      world.hold(b);
+      m.vx = v;
+      return true;
+    },
+    carry: function (world, b, n) {
+      var m = world.marble, p = b.piece, R = p.size * G, r = R - LANE, round = 2 * MR.rad(180) * r, out = MR.loopGap(p).x - 3;
+      var up = b.along > 0 && b.along < round, a = up ? b.along / r : 0;
+      if (up) b.pace -= C.GRAVITY * C.LOOP_PULL * MR.sin(a) * C.DT;
+      if (b.pace < 0) b.pace *= 1 - C.LOOP_DRAG * C.DT;   // rolling back out it settles, so it can't rock for ever
+      b.along += b.pace * C.DT;
+      up = b.along > 0 && b.along < round; a = up ? b.along / r : 0;
+      var flat = up ? 0 : b.along <= 0 ? b.along : b.along - round, x = p.x * G + b.way * (flat + r * MR.sin(a)), y = p.y * G - R + r * MR.cos(a);
+      var ease = n < 12 ? 0.35 : 1;                  // settle onto the rail
+      m.x = x; m.y += (y - m.y) * ease;
+      m.vx = b.way * b.pace * MR.cos(a); m.vy = -b.pace * MR.sin(a); m.spin = b.way * b.pace / C.MARBLE_R;
+      if (flat > -out && flat < out && (up || Math.abs(b.pace) > 35)) return;
+      m.y = y + 0.5; m.vx = b.way * b.pace; m.vy = 0;
+      world.held = null;
+      if (flat > 0) world.emit('looped', b, b.pace);
+    }
   };
 
   // ---- See-saw ----
