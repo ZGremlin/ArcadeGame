@@ -225,12 +225,12 @@
       var x = start.x * G, y = start.y * G;
       ink.shape(ctx, [[x - 20, y - 26], [x + 20, y - 26], [x + 20, y + 14], [x - 20, y + 14]], '#efe3c6', { seed: 31, w: 1.8, pools: 3 });
     },
-    front: function (ctx, start, o) {          // o: { page } to keep the word on the page, or { unnamed }
+    front: function (ctx, start, o) {          // o: { page, word } to keep the word on the page and how big it is, or { unnamed }
       var x = start.x * G, y = start.y * G;
       ink.shape(ctx, [[x - 25, y - 28], [x - 17, y - 28], [x - 15, y + 15], [x - 21, y + 15]], '#c9ad7a', { seed: 32, w: 2.4, pools: 2 });
       ink.shape(ctx, [[x + 25, y - 28], [x + 17, y - 28], [x + 15, y + 15], [x + 21, y + 15]], '#c9ad7a', { seed: 33, w: 2.4, pools: 2 });
-      var edge = o && o.page && start.x > o.page.cols - 3;      // no room beside it, so the word goes underneath
-      if (!o || !o.unnamed) ink.text(ctx, 'start', edge ? x - 4 : x + 58, edge ? y + 30 : y - 8, 21, 'rgba(43,38,34,0.75)');
+      var k = (o && o.word) || 1, side = o && o.page && start.x > o.page.cols * 0.75 ? -1 : 1;   // near the right edge the word goes on the left
+      if (!o || !o.unnamed) ink.text(ctx, 'start', x + side * (26 + 32 * k), y - 8, 21 * k, 'rgba(43,38,34,0.75)');
     }
   };
 

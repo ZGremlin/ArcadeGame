@@ -43,7 +43,7 @@
       q = this.still[key] = { id: p.id, look: look, sheet: c, s: s, x: p.x * G + e.x, y: p.y * G + e.y, w: e.w, h: e.h };
       c.width = Math.ceil(q.w * s); c.height = Math.ceil(q.h * s);
       var x = c.getContext('2d'); x.setTransform(s, 0, 0, s, -q.x * s, -q.y * s);
-      if (p.type === 'ball') MR.art.ball[layer](x, p, { page: this.page }); else MR.art[p.type][layer](x, p, v);
+      if (p.type === 'ball') MR.art.ball[layer](x, p, { page: this.page, word: this.word }); else MR.art[p.type][layer](x, p, v);
     }
     q.used = this.time;
     if (!touches(q, this.sight)) return;
@@ -52,7 +52,7 @@
   // How far the drawing of a piece reaches, measured from its own spot: found by drawing it small and
   // looking for ink. Pictures are trimmed to this, as painting blank borders is slow.
   Scene.prototype.edgesOf = function (p, layer, v) {
-    var known = this.edges || (this.edges = {}), b = MR.pieceBox(p), m = p.type === 'ball' ? 92 : 60, k = 0.25;
+    var known = this.edges || (this.edges = {}), b = MR.pieceBox(p), m = p.type === 'ball' ? 130 : 60, k = 0.25;
     if (p.type === 'ball') return { x: b.x0 - m - p.x * G, y: b.y0 - m - p.y * G, w: b.x1 - b.x0 + m * 2, h: b.y1 - b.y0 + m * 2 };
     var key = layer + JSON.stringify(Object.assign({}, p, { id: 0, x: 0, y: 0 }));
     if (known[key]) return known[key];
@@ -146,7 +146,7 @@
   Scene.prototype.draw = function (view) {
     var ctx = this.ctx, s = this.scale, dt = view.seconds, self = this, run = view.run, cam = view.camera;
     this.time += dt;
-    this.page = cam.page;
+    this.page = cam.page; this.word = view.level.open ? 1 : Math.min(1.6, this.page.size);
     var skip = view.skip || null, z = s * cam.zoom, hw = C.WIDTH / 2 / cam.zoom, hh = C.HEIGHT / 2 / cam.zoom;
     var sight = { x0: cam.x - hw, y0: cam.y - hh, x1: cam.x + hw, y1: cam.y + hh, zoom: cam.zoom };
     this.zoom = cam.zoom; this.sight = sight;
@@ -228,12 +228,15 @@
   };
   // Everywhere the last marble went, as a box, for the camera. A long empty fall at the end is left
   // out after a little way: it would only push the view so far out that the build is hard to see.
-  Scene.prototype.lastBox = function () {
+  Scene.prototype.lastBox = function (hit) {                // hit: the pieces the marble touched
     var b = null, first = this.last[0], from = this.lastHit || (first && { n: 0, x: first.x, y: first.y });
     this.last.forEach(function (p, i) {
       if (!p || (from && i >= from.n && Math.hypot(p.x - from.x, p.y - from.y) > 260)) return;
       b = b || { x0: p.x, y0: p.y, x1: p.x, y1: p.y };
       b.x0 = Math.min(b.x0, p.x); b.x1 = Math.max(b.x1, p.x); b.y0 = Math.min(b.y0, p.y); b.y1 = Math.max(b.y1, p.y);
+    });
+    if (b) (hit || []).forEach(function (p) {
+      var q = MR.pieceBox(p); b.x0 = Math.min(b.x0, q.x0); b.x1 = Math.max(b.x1, q.x1); b.y0 = Math.min(b.y0, q.y0); b.y1 = Math.max(b.y1, q.y1);
     });
     return b;
   };
@@ -365,17 +368,21 @@
   MR.levelPicture = function (canvas, level) {
     var x = canvas.getContext('2d'), a = level.start, b = level.cup, W = canvas.width, H = canvas.height;
     var x0 = Math.min(a.x * G - 45, b.x * G - 85), x1 = Math.max(a.x * G + 45, b.x * G + 85), y0 = Math.min(a.y * G - 40, b.y * G - 30), y1 = Math.max(a.y * G + 40, b.y * G + 115);
+    // On the biggest pages the ball and the cup are drawn larger than life, or you couldn't make them out.
+    var big = MR.pageOf(level).size > 1 ? 1.9 : 1;
+    x0 = Math.min(x0, a.x * G - 45 * big, b.x * G - 65 * big); x1 = Math.max(x1, a.x * G + 45 * big, b.x * G + 65 * big); y0 = Math.min(y0, a.y * G - 40 * big); y1 = Math.max(y1, b.y * G + 115 * big);
+    function about(at, draw) { x.save(); x.translate(at.x * G, at.y * G); x.scale(big, big); x.translate(-at.x * G, -at.y * G); draw(); x.restore(); }
     level.opening.forEach(function (p) { var q = MR.pieceBox(p); x0 = Math.min(x0, q.x0 - 20); x1 = Math.max(x1, q.x1 + 20); y0 = Math.min(y0, q.y0 - 20); y1 = Math.max(y1, q.y1 + 20); });
     var k = Math.min(W / (x1 - x0), H / (y1 - y0), W / 640);
     x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, W, H);
     x.setTransform(k, 0, 0, k, W / 2 - (x0 + x1) / 2 * k, H / 2 - (y0 + y1) / 2 * k);
-    MR.art.ball.behind(x, a); MR.art.cup.behind(x, b);
+    about(a, function () { MR.art.ball.behind(x, a); }); about(b, function () { MR.art.cup.behind(x, b); });
     level.opening.forEach(function (p) { if (MR.art[p.type].behind) MR.art[p.type].behind(x, p); });
     level.opening.forEach(function (p) { if (MR.art[p.type].live) MR.art[p.type].live(x, p, { shots: C.LAUNCHES, time: 0, hidePips: true }); });
-    MR.drawMarble(x, a.x * G, a.y * G, 0);
+    about(a, function () { MR.drawMarble(x, a.x * G, a.y * G, 0); });
     level.opening.forEach(function (p) { if (MR.art[p.type].front) MR.art[p.type].front(x, p); });
     level.opening.forEach(function (p) { if (MR.art[p.type].over) MR.art[p.type].over(x, p, { shots: C.LAUNCHES, time: 0, hidePips: true }); });
-    MR.art.ball.front(x, a, { unnamed: true }); MR.art.cup.front(x, b);
+    about(a, function () { MR.art.ball.front(x, a, { unnamed: true }); }); about(b, function () { MR.art.cup.front(x, b); });
   };
 
   // A small picture of a piece for a tray or menu button.

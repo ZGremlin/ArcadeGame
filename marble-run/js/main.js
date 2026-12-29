@@ -53,7 +53,7 @@
   }
   // After a run: far enough out to see everywhere the marble went, and the cup it was heading for.
   function showRun() {
-    var b = scene.lastBox(), cup = builder.cup();
+    var b = scene.lastBox(run && run.score.touched), cup = builder.cup();
     if (!b) return;
     if (cup) { b.x0 = Math.min(b.x0, cup.x * C.CELL - 70); b.x1 = Math.max(b.x1, cup.x * C.CELL + 70); b.y0 = Math.min(b.y0, cup.y * C.CELL); b.y1 = Math.max(b.y1, cup.y * C.CELL + 100); }
     camera.show(b);

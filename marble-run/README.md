@@ -11,7 +11,7 @@
 ## Levels
 
 - **Sandbox** opens as an empty page. Place the ball where it should drop from, a cup where it should land, and as many of every other piece as you like. DROP works as soon as there is a ball. **Clear all** empties the page again. Its page is three times as wide and tall as a level's.
-- **Twenty levels**, slowly getting harder, each have their own start, cup and pieces. **All levels** opens the page for picking one. Reaching the cup earns one star; the score targets earn two and three. Nothing is locked.
+- **Thirty levels**, steadily harder: the pages get bigger, the cups get smaller and it takes more pieces to get there (one or two in level 1, eight or more by level 26). **All levels** opens the page for picking one. Reaching the cup earns one star; the score targets earn two and three. Nothing is locked.
 - Each level opens with a piece or two placed, so you can DROP right away and build on from there.
 - After a run, a pencil line shows where the marble went.
 
@@ -44,7 +44,7 @@
 | Ferris wheel | Carries the marble over the top and lets go on the other side |
 | Fan | Blows a marble that falls past it. Other pieces block the breeze |
 
-Levels 1 to 12 use ramps, pinwheels, springs, cannons and flippers. Levels 13 to 20 bring in the rest.
+The levels bring these in a few at a time: launchers and springs first, then the movers, then long mixed runs.
 
 Each level's best score, stars and tower are remembered in the browser.
 
@@ -69,5 +69,5 @@ Each level's best score, stars and tower are remembered in the browser.
 
 ## Status
 
-Proof of concept done, plus round 1: three test levels, an easier flipper and the last-run line. The levels then got an opening piece each, a gentler third level, and a slim result strip that keeps the run in view. After that came the full set of twelve levels, then nine new pieces, a sandbox that starts empty and has endless pieces, and eight levels for the new pieces. The newest round added the straight, cups in four shapes and three sizes, zooming, a much bigger sandbox and the action camera. Next: thirty reworked levels that get steadily harder.
+Proof of concept done, plus round 1: three test levels, an easier flipper and the last-run line. The levels then got an opening piece each, a gentler third level, and a slim result strip that keeps the run in view. After that came the full set of twelve levels, then nine new pieces, a sandbox that starts empty and has endless pieces, and eight levels for the new pieces. The newest round added the straight, cups in four shapes and three sizes, zooming, a much bigger sandbox and the action camera. Then the levels were redone as thirty, in one steady climb.
 Next is a playtest with people who haven't seen it.
