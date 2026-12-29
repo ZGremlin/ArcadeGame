@@ -48,7 +48,7 @@
   function hint() {
     if (message && performance.now() < messageUntil) return message;
     if (mode === 'running') {
-      return builder.tower.pieces.some(function (p) { return p.type === 'flipper'; }) ? 'Press Space to swing the flipper' : '';
+      return run.world.flippers.length ? 'Press FLIPPER or Space to swing it' : '';
     }
     if (mode === 'ready' && level.opening && builder.tower.pieces.length <= level.opening.length) return 'Press DROP to see where the marble goes, then build on from there';
     if (mode === 'ready' && level.moveStart) return 'Click an empty square to add a piece. Drag the start to move it';
@@ -60,7 +60,12 @@
     ['go-free', 'go-map', 'go-level'].forEach(function (id) { $(id).disabled = busy; });
     for (i = 0; i < dots.length; i++) dots[i].className = i < tests ? 'full' : '';
     $('test').title = tests > 0 ? 'Practice run without a score. ' + tests + ' left' : 'No tests left. DROP refills them';
-    controls.refresh();
+    controls.refresh(); showSwing();
+  }
+  function showSwing() { // the flipper button, for fingers: fades when every flipper is out of shots
+    var on = mode === 'running' && run.world.flippers.length > 0;
+    $('swing').hidden = !on; $('tray').hidden = on; if (on) $('kinds').hidden = true;
+    $('swing').disabled = !on || !run.world.flippers.some(function (f) { return f.shots > 0; });
   }
   function hideCard() { cardWaiting = false; $('result').className = ''; }
   function showCard() {
@@ -198,7 +203,7 @@
     if (painted) return;
     painted = true;
     Object.keys(cards).forEach(function (id) {
-      var c = cards[id].firstChild; c.width = 536; c.height = 344; MR.levelPicture(c, MR.level(id));
+      var c = cards[id].firstChild; c.width = 424; c.height = 252; MR.levelPicture(c, MR.level(id));
     });
   }
   root.addEventListener('keydown', function (e) { if (e.key === 'Escape' && mapOpen) openMap(false); });
@@ -207,16 +212,15 @@
   });
   function pieceButton(type, w, h) {
     var b = document.createElement('button'), label = document.createElement('span'), count = document.createElement('b');
-    b.type = 'button'; label.textContent = MR.pieceTypes[type].label + ' ';
-    label.appendChild(count); b.appendChild(MR.pieceIcon(type, w, h)); b.appendChild(label);
-    return { button: b, count: count };
+    b.type = 'button'; label.appendChild(document.createTextNode('')); label.appendChild(count); b.appendChild(MR.pieceIcon(type, w, h)); b.appendChild(label);
+    return { button: b, name: label.firstChild, count: count };
   }
   var rows = {};                    // the add menu's rows, one for each kind of piece
   var parts = { canvas: $('board'), pieceMenu: $('piece-menu'), addMenu: $('add-menu'), tray: {}, add: {}, kinds: $('kinds'), kind: {} };
   ['ramps', 'launch', 'move'].forEach(function (k) {
     parts.kind[k] = $('kind-' + k); rows[k] = document.createElement('div'); $('add-menu').appendChild(rows[k]);
   });
-  ['drop', 'test', 'stop', 'starter', 'mute', 'undo', 'redo', 'move', 'turn', 'flip', 'length', 'remove'].forEach(function (id) { parts[id] = $(id); });
+  ['drop', 'test', 'stop', 'swing', 'starter', 'mute', 'undo', 'redo', 'move', 'turn', 'flip', 'length', 'remove'].forEach(function (id) { parts[id] = $(id); });
   Object.keys(MR.pieceTypes).forEach(function (t) {
     parts.tray[t] = pieceButton(t, 80, 46); $('tray').appendChild(parts.tray[t].button);
     parts.add[t] = pieceButton(t, 80, 46); rows[MR.pieceTypes[t].group].appendChild(parts.add[t].button);
@@ -254,7 +258,7 @@
       }
       var k = clock.left / C.DT; m = run.world.marble; // blend between two steps for smooth motion
       marble.x = before.x + (m.x - before.x) * k; marble.y = before.y + (m.y - before.y) * k;
-      showScore();
+      showScore(); showSwing();
       if (run.world.ending) finish();
     }
     var wasHome = camera.home();

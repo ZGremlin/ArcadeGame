@@ -6,12 +6,12 @@
 
 - **DROP** is a scored run. **TEST** is practice without a score: 3 of them, refilled each time a DROP finishes.
 - **STOP** ends a run early. A stopped run doesn't count.
-- **Space** swings the flipper while the marble is running.
+- **Space**, or the red **FLIPPER** button that takes the tray's place during a run, swings the flipper.
 
 ## Levels
 
 - **Sandbox** is the open page: every piece, as many as you like, and a starter tower to play with. Drag the start (or its yellow dot) to drop the marble from anywhere.
-- **Twelve levels**, slowly getting harder, each have their own start, cup and pieces. **All levels** opens the page for picking one. Reaching the cup earns one star; the score targets earn two and three. Nothing is locked.
+- **Twenty levels**, slowly getting harder, each have their own start, cup and pieces. **All levels** opens the page for picking one. Reaching the cup earns one star; the score targets earn two and three. Nothing is locked.
 - Each level opens with a piece or two placed, so you can DROP right away and build on from there.
 - After a run, a pencil line shows where the marble went.
 
@@ -36,7 +36,7 @@
 | Ferris wheel | Carries the marble over the top and lets go on the other side |
 | Fan | Blows a marble that falls past it. Other pieces block the breeze |
 
-The curve, ski jump, loop, slingshot, boxing glove, see-saw, bucket, Ferris wheel and fan are only in the sandbox so far.
+Levels 1 to 12 use ramps, pinwheels, springs, cannons and flippers. Levels 13 to 20 bring in the rest.
 
 Each level's best score, stars and tower are remembered in the browser.
 
@@ -60,5 +60,5 @@ Each level's best score, stars and tower are remembered in the browser.
 
 ## Status
 
-Proof of concept done, plus round 1: three test levels, an easier flipper and the last-run line. The levels then got an opening piece each, a gentler third level, and a slim result strip that keeps the run in view. After that came the full set of twelve levels, then nine new pieces and a sandbox with endless pieces and a movable start.
+Proof of concept done, plus round 1: three test levels, an easier flipper and the last-run line. The levels then got an opening piece each, a gentler third level, and a slim result strip that keeps the run in view. After that came the full set of twelve levels, then nine new pieces, a sandbox with endless pieces and a movable start, and eight levels for the new pieces.
 Next is a playtest with people who haven't seen it.

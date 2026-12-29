@@ -312,6 +312,7 @@
     level.opening.forEach(function (p) { if (MR.art[p.type].live) MR.art[p.type].live(x, p, { shots: C.LAUNCHES, time: 0, hidePips: true }); });
     MR.drawMarble(x, a.x * G, a.y * G, 0);
     level.opening.forEach(function (p) { if (MR.art[p.type].front) MR.art[p.type].front(x, p); });
+    level.opening.forEach(function (p) { if (MR.art[p.type].over) MR.art[p.type].over(x, p, { shots: C.LAUNCHES, time: 0, hidePips: true }); });
     MR.art.start.front(x, a, true); MR.art.cup.front(x, b);
   };
 

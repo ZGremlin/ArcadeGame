@@ -255,7 +255,15 @@ Object.keys(tally).forEach(n => { const t = tally[n];
     'hop': { press: [621], pieces: [S(28, 11, -30), R(16, 7, 3, 2), F(16, 7, true), W(29, 8), W(10, 9)] },
     'sky': { press: [], pieces: [N(21, 10, 102, 4), S(17, 9, -15), W(10, 3), R(20, 7, 6, 4)] },
     'small': { press: [], pieces: [N(3, 7, 24, 13), R(30, 3, 3, 2, true), S(6, 7, 45)] },
-    'tour': { press: [1384], pieces: [N(15, 14, 156, 0), S(31, 14, -30), S(28, 14, -45), F(9, 15), W(11, 12), W(23, 14)] }
+    'tour': { press: [1384], pieces: [N(15, 14, 156, 0), S(31, 14, -30), S(28, 14, -45), F(9, 15), W(11, 12), W(23, 14)] },
+    'balance': { press: [], pieces: [{ type: 'ramp', x: 9, y: 11, w: 3, h: 1, flip: true }, { type: 'pinwheel', x: 13, y: 4, flip: false }, { type: 'seesaw', x: 11, y: 9, flip: true }, { type: 'ramp', x: 17, y: 7, w: 3, h: 2, flip: true }, { type: 'seesaw', x: 19, y: 5, flip: true }] },
+    'tip': { press: [], pieces: [{ type: 'ramp', x: 0, y: 5, w: 6, h: 2, flip: false }, { type: 'pinwheel', x: 9, y: 9, flip: false }, { type: 'bucket', x: 11, y: 7, flip: false }, { type: 'ramp', x: 21, y: 10, w: 6, h: 2, flip: true }, { type: 'ramp', x: 10, y: 9, w: 3, h: 1, flip: false }] },
+    'slope': { press: [], pieces: [{ type: 'jump', x: 2, y: 6, flip: false }, { type: 'ramp', x: 20, y: 10, w: 6, h: 1, flip: true }, { type: 'pinwheel', x: 18, y: 14, flip: false }, { type: 'curve', x: 6, y: 1, size: 5, flip: false }, { type: 'ramp', x: 11, y: 12, w: 6, h: 2, flip: false }, { type: 'jump', x: 7, y: 13, flip: false }] },
+    'breeze': { press: [], pieces: [{ type: 'pinwheel', x: 8, y: 6, flip: false }, { type: 'ramp', x: 15, y: 11, w: 6, h: 1, flip: false }, { type: 'fan', x: 18, y: 9, angle: 270 }, { type: 'fan', x: 21, y: 9, angle: 270 }, { type: 'fan', x: 9, y: 5, angle: 0 }, { type: 'ramp', x: 8, y: 2, w: 6, h: 3, flip: false }] },
+    'wheel': { press: [], pieces: [{ type: 'ferris', x: 15, y: 11, flip: false }, { type: 'ramp', x: 1, y: 9, w: 6, h: 2, flip: false }, { type: 'ramp', x: 4, y: 10, w: 6, h: 1, flip: false }, { type: 'pinwheel', x: 6, y: 6, flip: false }, { type: 'ramp', x: 11, y: 7, w: 6, h: 2, flip: true }, { type: 'ferris', x: 19, y: 6, flip: false }, { type: 'pinwheel', x: 12, y: 13, flip: false }] },
+    'punch': { press: [], pieces: [{ type: 'ramp', x: 32, y: 5, w: 6, h: 2, flip: true }, { type: 'glove', x: 4, y: 14, tilt: 45, flip: false }, { type: 'spring', x: 16, y: 11, tilt: 0 }, { type: 'pinwheel', x: 25, y: 5, flip: false }, { type: 'glove', x: 12, y: 14, tilt: 45, flip: false }, { type: 'ramp', x: 30, y: 3, w: 3, h: 1, flip: true }] },
+    'sling': { press: [], pieces: [{ type: 'sling', x: 17, y: 4, angle: 38, power: 4 }, { type: 'sling', x: 5, y: 14, angle: 64, power: 18 }, { type: 'ramp', x: 20, y: 1, w: 3, h: 3, flip: false }, { type: 'ramp', x: 15, y: 0, w: 3, h: 2, flip: false }, { type: 'pinwheel', x: 22, y: 7, flip: false }] },
+    'fair': { press: [], pieces: [{ type: 'glove', x: 3, y: 10, tilt: 30, flip: false }, { type: 'pinwheel', x: 4, y: 5, flip: false }, { type: 'ferris', x: 20, y: 12, flip: false }, { type: 'curve', x: 10, y: 2, size: 4, flip: true }, { type: 'fan', x: 29, y: 9, angle: 225 }, { type: 'loop', x: 10, y: 12, size: 2 }, { type: 'curve', x: 13, y: 10, size: 4, flip: false }, { type: 'pinwheel', x: 12, y: 5, flip: true }, { type: 'fan', x: 15, y: 10, angle: 0 }] }
   };
   MR.levels.slice(1).forEach(l => {
     const a = answers[l.id], b = new MR.Builder({ pieces: [] }, l), legal = a.pieces.every(p => b.add(p)), one = play(b.tower, a.press, 0, l);
@@ -267,7 +275,7 @@ Object.keys(tally).forEach(n => { const t = tally[n];
     check('level "' + l.name + '" opens with legal pieces the marble hits, but not solved', b.tower.pieces.length > 0 && b.tower.pieces.every(p => b.fits(p) && b.left(p.type) >= 0) && r.touched === b.tower.pieces.length && r.ending !== 'cup');
   });
   const names = MR.levels.map(l => l.id);
-  check('twelve levels, all different, with rising targets', names.length === 13 && new Set(names).size === 13 && MR.levels.slice(1).every(l => l.targets[0] > 0 && l.targets[0] < l.targets[1]));
+  check('twenty levels, all different, with rising targets', names.length === 21 && new Set(names).size === 21 && MR.levels.slice(1).every(l => l.targets[0] > 0 && l.targets[0] < l.targets[1]));
   check('no start is hidden by the score or the result strip', MR.levels.slice(1).every(l => l.start.x < 6 || (l.start.x <= 24 ? l.start.y >= 3 : l.start.y >= 5)));
   check('stars need the cup', MR.starsFor(MR.levels[1], 'left', 99999) === 0 && MR.starsFor(MR.levels[1], 'cup', 1) === 1);
   const s2 = MR.starterTower(); Object.assign(s2.pieces[5], { x: 21 }); Object.assign(s2.pieces[6], { x: 24, y: 13, angle: 76, power: 4 }); Object.assign(s2.pieces[7], { x: 22, y: 8, flip: true });

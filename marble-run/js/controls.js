@@ -106,13 +106,17 @@
         el.add[t].button.hidden = !builder.level.supply[t];
         el.tray[t].button.hidden = !builder.level.supply[t] || (many && MR.pieceTypes[t].group !== kind);
         var left = builder.left(t) - (carry && carry.from === null && carry.piece.type === t ? 1 : 0);
-        el.tray[t].count.textContent = amount(left);
+        showLeft(el.tray[t], t, left);
         el.tray[t].button.disabled = left <= 0 || game.running();
       });
       el.undo.disabled = !builder.past.length || game.running();
       el.redo.disabled = !builder.future.length || game.running();
     }
-    function amount(n) { return n === Infinity ? '' : '\u00d7' + n; }   // endless pieces show no number
+    function showLeft(b, t, n) {   // endless pieces show no number; a long name shortens to make room for one
+      var type = MR.pieceTypes[t], endless = n === Infinity;
+      b.name.textContent = (endless ? type.label : type.short || type.label) + ' ';
+      b.count.textContent = endless ? '' : '\u00d7' + n;
+    }
     function select(id) { selected = id; spot = null; refresh(); }
     function closeAll() { selected = null; spot = null; refresh(); }
 
@@ -122,7 +126,7 @@
         var a = el.add[t];
         a.fit = builder.fitNear(t, spot.x, spot.y);
         a.button.disabled = !a.fit;
-        a.count.textContent = amount(builder.left(t));
+        showLeft(a, t, builder.left(t));
       });
       el.addMenu.hidden = false;
       var h = el.addMenu.offsetHeight, y = spot.y * G;
@@ -245,6 +249,8 @@
     button(el.drop, function () { cancel(); game.drop(); });
     button(el.test, function () { cancel(); game.test(); });
     button(el.stop, game.stop);
+    el.swing.addEventListener('pointerdown', function (e) { if (e.button === 0) game.flip(); });   // at once, not when the finger lifts
+    el.swing.addEventListener('click', function (e) { if (e.detail) el.swing.blur(); else game.flip(); });   // Enter on the keyboard
     button(el.starter, function () { cancel(); game.touched(); game.starter(); });
     button(el.mute, game.mute);
     button(el.undo, function () { game.touched(); act.undo(); });

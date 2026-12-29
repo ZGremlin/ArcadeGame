@@ -1,4 +1,5 @@
-// The places you can play: the sandbox, and twelve levels that slowly get harder.
+// The places you can play: the sandbox, and twenty levels that slowly get harder.
+// The first twelve use the first five pieces; the rest bring in the later ones.
 // Each has a start, a cup and a supply of pieces. Levels also have star targets,
 // and an opening: a piece or two already placed, so there is something to DROP on right away.
 //
@@ -10,6 +11,7 @@
 
   function ramp(id, x, y, w, h, flip) { return { id: id, type: 'ramp', x: x, y: y, w: w, h: h, flip: !!flip }; }
   function spring(id, x, y, tilt) { return { id: id, type: 'spring', x: x, y: y, tilt: tilt }; }
+  function piece(id, type, x, y, more) { var p = { id: id, type: type, x: x, y: y }, k; for (k in more) p[k] = more[k]; return p; }
   function cannon(id, x, y, angle, power) { return { id: id, type: 'cannon', x: x, y: y, angle: angle, power: power }; }
 
   MR.levels = [
@@ -42,7 +44,25 @@
     { id: 'small', name: 'Small change', start: { x: 4, y: 3 }, cup: { x: 26, y: 6 },
       supply: { ramp: 1, spring: 1, cannon: 1 }, targets: [590, 860], opening: [spring(1, 4, 9, 30)] },
     { id: 'tour', name: 'Grand tour', start: { x: 28, y: 5 }, cup: { x: 8, y: 14 },
-      supply: { ramp: 5, pinwheel: 2, spring: 2, cannon: 1, flipper: 1 }, targets: [2700, 4900], opening: [ramp(1, 29, 7, 6, 2, true)] }
+      supply: { ramp: 5, pinwheel: 2, spring: 2, cannon: 1, flipper: 1 }, targets: [2700, 4900], opening: [ramp(1, 29, 7, 6, 2, true)] },
+
+    { id: 'balance', name: 'On the balance', start: { x: 12, y: 3 }, cup: { x: 5, y: 13 },
+      supply: { ramp: 2, seesaw: 2, pinwheel: 1 }, targets: [1600, 2100], opening: [piece(1, 'seesaw', 11, 8, { flip: false })] },
+    { id: 'tip', name: 'Tip it out', start: { x: 4, y: 2 }, cup: { x: 14, y: 13 },
+      supply: { ramp: 3, bucket: 2, pinwheel: 1 }, targets: [1600, 2100], opening: [piece(1, 'bucket', 4, 6, { flip: false })] },
+    { id: 'slope', name: 'Ski slope', start: { x: 3, y: 2 }, cup: { x: 21, y: 13 },
+      supply: { ramp: 2, curve: 1, jump: 2, pinwheel: 1 }, targets: [1650, 2150], opening: [piece(1, 'jump', 2, 7, { flip: false })] },
+    { id: 'breeze', name: 'Fresh breeze', start: { x: 8, y: 3 }, cup: { x: 22, y: 13 },
+      supply: { ramp: 2, fan: 3, pinwheel: 1 }, targets: [1600, 2600], opening: [piece(1, 'fan', 5, 9, { angle: 0 })] },
+    { id: 'wheel', name: 'Up and over', start: { x: 5, y: 5 }, cup: { x: 20, y: 12 },
+      supply: { ramp: 3, ferris: 2, pinwheel: 2 }, targets: [1600, 3200], opening: [piece(1, 'ferris', 7, 10, { flip: false })] },
+    { id: 'punch', name: 'One-two punch', start: { x: 4, y: 3 }, cup: { x: 25, y: 8 },
+      supply: { ramp: 2, glove: 2, spring: 1, pinwheel: 1 }, targets: [1700, 2200], opening: [piece(1, 'glove', 4, 9, { tilt: 0, flip: false })] },
+    { id: 'sling', name: 'Slingshot hill', start: { x: 5, y: 5 }, cup: { x: 24, y: 6 },
+      supply: { ramp: 2, sling: 2, pinwheel: 1 }, targets: [1750, 2300], opening: [piece(1, 'sling', 5, 13, { angle: 60, power: 8 })] },
+    { id: 'fair', name: 'Fun fair', start: { x: 3, y: 1 }, cup: { x: 25, y: 13 },
+      supply: { curve: 2, loop: 2, glove: 1, ferris: 1, fan: 2, pinwheel: 2 }, targets: [2200, 4900],
+      opening: [piece(1, 'curve', 2, 5, { size: 4, flip: false }), piece(2, 'loop', 8, 9, { size: 2 })] }
   ];
   MR.level = function (id) {
     return MR.levels.filter(function (l) { return l.id === id; })[0] || MR.levels[0];

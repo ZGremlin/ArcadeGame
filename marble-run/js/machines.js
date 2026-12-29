@@ -258,7 +258,7 @@
     return { x: p.x * G + MR.sin(a) * r * dir(p), y: p.y * G - MR.cos(a) * r };
   }
   T.ferris = { // { x, y, flip } : (x,y) is the axle; turns clockwise, or the other way when flipped
-    label: 'Ferris wheel', group: 'move', launches: 0, bounce: 0.2, travels: true,
+    label: 'Ferris wheel', short: 'Wheel', group: 'move', launches: 0, bounce: 0.2, travels: true,
     fresh: { flip: false }, valid: yesNo,
     bars: function (p) {
       var X = p.x * G, Y = p.y * G;
@@ -300,7 +300,7 @@
     return { x: p.x * G + d * (x * c + y * s), y: p.y * G - x * s + y * c };
   }
   T.glove = { // { x, y, tilt, flip } : (x,y) is the middle of the platform; punches right, or left when flipped
-    label: 'Boxing glove', group: 'launch', launches: C.LAUNCHES, bounce: 0.12,
+    label: 'Boxing glove', short: 'Glove', group: 'launch', launches: C.LAUNCHES, bounce: 0.12,
     fresh: { tilt: 0, flip: false }, tilts: [0, 15, 30, 45],
     valid: function (p) { return yesNo(p) && T.glove.tilts.indexOf(p.tilt) >= 0; },
     turns: function (p) { return others(T.glove.tilts, p.tilt).map(function (t) { return { tilt: t }; }); },
