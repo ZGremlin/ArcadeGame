@@ -11,8 +11,8 @@
 ## Levels
 
 - **Free build** is the open page with every piece and a starter tower.
-- **Three levels** each have their own start, cup and pieces. Reaching the cup earns one star; the score targets earn two and three. Nothing is locked.
-- Each level opens with one piece placed, so you can DROP right away and build on from there.
+- **Twelve levels**, slowly getting harder, each have their own start, cup and pieces. **All levels** opens the page for picking one. Reaching the cup earns one star; the score targets earn two and three. Nothing is locked.
+- Each level opens with a piece or two placed, so you can DROP right away and build on from there.
 - After a run, a pencil line shows where the marble went.
 
 ## Building
@@ -45,5 +45,5 @@ Each level's best score, stars and tower are remembered in the browser.
 
 ## Status
 
-Proof of concept done, plus round 1: three test levels, an easier flipper and the last-run line. The levels then got an opening piece each, a gentler third level, and a slim result strip that keeps the run in view.
+Proof of concept done, plus round 1: three test levels, an easier flipper and the last-run line. The levels then got an opening piece each, a gentler third level, and a slim result strip that keeps the run in view. After that came the full set of twelve levels.
 Next is a playtest with people who haven't seen it.

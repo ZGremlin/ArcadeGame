@@ -136,7 +136,7 @@ Object.keys(tally).forEach(n => { const t = tally[n];
   let seed = 12345; const rnd = n => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return Math.floor(seed / 4294967296 * n); };
   let undoOk = true, legal = true, sameOrder = true, sameSpeed = true, deep = 0, crossed = 0, sag = 0, runs = 0, cups = 0; const ends = {};
   for (let g = 0; g < 250; g++) {
-    const lv = MR.levels[g % MR.levels.length], b = new MR.Builder(g % 8 ? { pieces: [] } : MR.starterTower(), lv), states = [snap(b)], types = Object.keys(MR.pieceTypes);
+    const lv = MR.levels[g % MR.levels.length], b = new MR.Builder(g % 4 ? { pieces: [] } : MR.freshTower(lv), lv), states = [snap(b)], types = Object.keys(MR.pieceTypes);
     for (let k = 0; k < 40; k++) {
       const was = snap(b), any = b.tower.pieces[rnd(b.tower.pieces.length || 1)], what = rnd(8);
       if (what < 4 || !any) { const f = b.fitNear(types[rnd(5)], rnd(33), rnd(19)); if (f) b.add(f); }
@@ -179,11 +179,21 @@ Object.keys(tally).forEach(n => { const t = tally[n];
 }
 // 7. Levels: an answer worth three stars exists for each, and always scores the same
 {
-  const R = (x, y, w, h, flip) => ({ type: 'ramp', x, y, w, h, flip: !!flip }), W = (x, y, flip) => ({ type: 'pinwheel', x, y, flip: !!flip }), S = (x, y, tilt) => ({ type: 'spring', x, y, tilt });
+  const R = (x, y, w, h, flip) => ({ type: 'ramp', x, y, w, h, flip: !!flip }), W = (x, y, flip) => ({ type: 'pinwheel', x, y, flip: !!flip }), S = (x, y, tilt) => ({ type: 'spring', x, y, tilt }),
+    N = (x, y, angle, power) => ({ type: 'cannon', x, y, angle, power }), F = (x, y, flip) => ({ type: 'flipper', x, y, flip: !!flip });
   const answers = {
     steps: { press: [], pieces: [W(4, 5), R(10, 4, 6, 0, true), R(12, 8, 6, 0), R(22, 9, 6, 0, true)] },
-longshot: { press: [155], pieces: [{ type: 'cannon', x: 22, y: 13, angle: 136, power: 14 }, W(2, 9, true), R(14, 10, 6, 3), { type: 'flipper', x: 22, y: 6, flip: true }, R(7, 4, 3, 2, true)] },
-'bounce-up': { press: [], pieces: [S(2, 9, 30), W(8, 4, true), S(8, 10, 15), R(7, 4, 3, 2, true), R(18, 2, 6, 4, true)] }
+    longshot: { press: [155], pieces: [{ type: 'cannon', x: 22, y: 13, angle: 136, power: 14 }, W(2, 9, true), R(14, 10, 6, 3), { type: 'flipper', x: 22, y: 6, flip: true }, R(7, 4, 3, 2, true)] },
+    'bounce-up': { press: [], pieces: [S(2, 9, 30), W(8, 4, true), S(8, 10, 15), R(7, 4, 3, 2, true), R(18, 2, 6, 4, true)] },
+    'spin': { press: [], pieces: [W(4, 5), R(5, 3, 6, 0), W(14, 17)] },
+    'switchback': { press: [], pieces: [W(25, 13, true), R(19, 10, 3, 0), R(24, 10, 3, 3), R(14, 7, 6, 1)] },
+    'round-trip': { press: [], pieces: [R(8, 2, 3, 2, true), R(8, 12, 3, 0), W(5, 2), W(13, 7)] },
+    'big-jump': { press: [], pieces: [S(3, 6, 30), W(18, 9), R(19, 6, 6, 1), R(32, 7, 6, 1, true)] },
+    'flick': { press: [712], pieces: [W(4, 4), R(7, 4, 6, 3), R(17, 1, 6, 2, true), F(15, 6, true)] },
+    'hop': { press: [621], pieces: [S(28, 11, -30), R(16, 7, 3, 2), F(16, 7, true), W(29, 8), W(10, 9)] },
+    'sky': { press: [], pieces: [N(21, 10, 102, 4), S(17, 9, -15), W(10, 3), R(20, 7, 6, 4)] },
+    'small': { press: [], pieces: [N(3, 7, 24, 13), R(30, 3, 3, 2, true), S(6, 7, 45)] },
+    'tour': { press: [1384], pieces: [N(15, 14, 156, 0), S(31, 14, -30), S(28, 14, -45), F(9, 15), W(11, 12), W(23, 14)] }
   };
   MR.levels.slice(1).forEach(l => {
     const a = answers[l.id], b = new MR.Builder({ pieces: [] }, l), legal = a.pieces.every(p => b.add(p)), one = play(b.tower, a.press, 0, l);
@@ -192,8 +202,11 @@ longshot: { press: [155], pieces: [{ type: 'cannon', x: 22, y: 13, angle: 136, p
   });
   MR.levels.slice(1).forEach(l => {
     const b = new MR.Builder(MR.freshTower(l), l), r = play(b.tower, [], 0, l);
-    check('level "' + l.name + '" opens with a legal piece the marble hits, but not solved', b.tower.pieces.length === 1 && b.fits(b.tower.pieces[0]) && r.touched === 1 && r.ending !== 'cup');
+    check('level "' + l.name + '" opens with legal pieces the marble hits, but not solved', b.tower.pieces.length > 0 && b.tower.pieces.every(p => b.fits(p) && b.left(p.type) >= 0) && r.touched === b.tower.pieces.length && r.ending !== 'cup');
   });
+  const names = MR.levels.map(l => l.id);
+  check('twelve levels, all different, with rising targets', names.length === 13 && new Set(names).size === 13 && MR.levels.slice(1).every(l => l.targets[0] > 0 && l.targets[0] < l.targets[1]));
+  check('no start is hidden by the score or the result strip', MR.levels.slice(1).every(l => l.start.x < 6 || (l.start.x <= 24 ? l.start.y >= 3 : l.start.y >= 5)));
   check('stars need the cup', MR.starsFor(MR.levels[1], 'left', 99999) === 0 && MR.starsFor(MR.levels[1], 'cup', 1) === 1);
   const s2 = MR.starterTower(); Object.assign(s2.pieces[5], { x: 21 }); Object.assign(s2.pieces[6], { x: 24, y: 13, angle: 76, power: 4 }); Object.assign(s2.pieces[7], { x: 22, y: 8, flip: true });
   MR.storage.saveTower(MR.levels[0], s2); const swapped = MR.storage.loadTower(MR.levels[0]) === null;

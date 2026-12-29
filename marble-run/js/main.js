@@ -10,6 +10,7 @@
   function savedTower() { return MR.storage.loadTower(level) || MR.freshTower(level); }
   var builder = new MR.Builder(savedTower(), level);
   var best = MR.storage.loadBest(level), stars = 0, tests = MR.storage.loadTests();
+  var recent = level.targets ? level : null, mapOpen = false;   // the level tab, and the page for picking one
   var mode = 'ready';             // 'ready' | 'running' | 'done'
   var practice = false;           // is this run a TEST?
   var run = null, clock = new MR.Clock(), flipWaiting = false, path = null, cardWaiting = false;
@@ -42,7 +43,7 @@
   function showMode() {
     var busy = mode === 'running', i, dots = $('test').querySelectorAll('i');
     $('drop').disabled = busy; $('test').disabled = busy || tests <= 0; $('stop').disabled = !busy; $('starter').disabled = busy;
-    Array.prototype.forEach.call($('levels').children, function (b) { b.disabled = busy; });
+    ['go-free', 'go-map', 'go-level'].forEach(function (id) { $(id).disabled = busy; });
     for (i = 0; i < dots.length; i++) dots[i].className = i < tests ? 'full' : '';
     $('test').title = tests > 0 ? 'Practice run without a score. ' + tests + ' left' : 'No tests left. DROP refills them';
     controls.refresh();
@@ -93,7 +94,7 @@
   var game = {
     builder: builder, sound: sound,
     running: function () { return mode === 'running'; },
-    canBuild: function () { return mode !== 'running' && camera.home(); },
+    canBuild: function () { return mode !== 'running' && !mapOpen && camera.home(); },
     touched: function () { if (mode === 'done') clear(); },   // the player starts changing things again
     say: function (text) { message = text; messageUntil = performance.now() + (carrying() ? 1e9 : 2600); },
     drop: function () { begin(false); },
@@ -117,38 +118,76 @@
   function carrying() { return !!(controls && controls.view().ghost); }
 
   // ---- Levels ----
+  var cards = {};
   function star(full) {
     return '<svg class="star' + (full ? ' full' : '') + '" viewBox="0 0 32 32" aria-hidden="true"><path d="m16 3 4 9 9.5 1-7 6.5 2 9.5L16 24l-8.5 5 2-9.5-7-6.5L12 12z"/></svg>';
   }
   function starRow(n) { return star(n > 0) + star(n > 1) + star(n > 2); }
+  function tab(button, name, extra, on) {
+    button.innerHTML = '<span></span>' + (extra ? '<span class="stars">' + extra + '</span>' : '');
+    button.firstChild.textContent = name; button.setAttribute('aria-pressed', String(on));
+  }
+  function nameOf(l) { return MR.levels.indexOf(l) + '. ' + l.name; }
   function showLevels() {
-    MR.levels.forEach(function (l, i) {
-      var b = $('levels').children[i], got = MR.storage.loadStars(l);
-      b.innerHTML = '<span></span>' + (l.targets ? '<span class="stars">' + starRow(got) + '</span>' : '');
-      b.firstChild.textContent = (i ? i + '. ' : '') + l.name;
-      b.setAttribute('aria-pressed', String(l === level));
-      if (l.targets) b.title = got + ' of 3 stars';
+    var all = MR.levels.filter(function (l) { return l.targets; }), total = 0;
+    all.forEach(function (l) {
+      var got = MR.storage.loadStars(l), c = cards[l.id]; total += got;
+      c.lastChild.innerHTML = starRow(got); c.className = l === level ? 'here' : '';
+      c.setAttribute('aria-label', nameOf(l) + ', ' + got + ' of 3 stars');
     });
+    tab($('go-free'), 'Free build', '', !mapOpen && !level.targets);
+    tab($('go-map'), 'All levels', star(true) + '<b>' + total + ' of ' + all.length * 3 + '</b>', mapOpen);
+    $('go-map').setAttribute('aria-expanded', String(mapOpen));
+    $('go-level').hidden = !recent;
+    if (recent) tab($('go-level'), nameOf(recent), starRow(MR.storage.loadStars(recent)), !mapOpen && level === recent);
     $('targets').innerHTML = level.targets ? [null].concat(level.targets).map(function (t, i) {
       return '<span>' + star(true).repeat(i + 1) + ' ' + (t ? number(t) : 'cup') + '</span>';
     }).join('') : '';
     $('starter').innerHTML = level.targets ? 'Start<br>over' : 'Starter<br>tower';
     $('starter').title = level.targets ? 'Put this level back how it began' : 'Put the starter tower back';
   }
+  function openMap(on) {
+    if (mode === 'running' || on === mapOpen) return;
+    if (on) { controls.cancel(); paintCards(); }
+    mapOpen = on; $('map').hidden = !on; $('play').inert = $('bar').inert = on;
+    showLevels(); controls.refresh();
+    if (on) (cards[level.id] || cards[MR.levels[1].id]).focus({ preventScroll: true });
+  }
   function visit(l) {
-    if (mode === 'running' || l === level) return;
+    if (mode === 'running') return;
+    openMap(false);
+    if (l === level) return;
     controls.cancel(); MR.storage.saveTower(level, builder.tower);
-    level = l; MR.storage.savePlace(level); best = MR.storage.loadBest(level);
+    level = l; if (l.targets) recent = l;
+    MR.storage.savePlace(level); best = MR.storage.loadBest(level);
     builder.open(savedTower(), level);
     scene.startRun(); scene.towerChanged(); message = ''; replan(); showLevels(); clear();
   }
 
   // ---- Page set-up ----
-  MR.levels.forEach(function (l) {
-    var b = document.createElement('button'); b.type = 'button';
-    b.addEventListener('click', function (e) { if (e.detail) b.blur(); sound.wake(); visit(l); });
-    $('levels').appendChild(b);
+  function press(b, action) {
+    b.addEventListener('click', function (e) { if (e.detail) b.blur(); sound.wake(); action(); });
+  }
+  press($('go-free'), function () { visit(MR.levels[0]); });
+  press($('go-level'), function () { if (recent) visit(recent); });
+  press($('go-map'), function () { openMap(!mapOpen); });
+  MR.levels.forEach(function (l) {   // one card per level; its picture is drawn when the page first opens
+    if (!l.targets) return;
+    var c = cards[l.id] = document.createElement('button'), name = document.createElement('span'), row = document.createElement('span');
+    c.type = 'button'; name.textContent = nameOf(l); row.className = 'stars';
+    c.appendChild(document.createElement('canvas')); c.appendChild(name); c.appendChild(row);
+    press(c, function () { visit(l); });
+    $('map').appendChild(c);
   });
+  var painted = false;
+  function paintCards() {
+    if (painted) return;
+    painted = true;
+    Object.keys(cards).forEach(function (id) {
+      var c = cards[id].firstChild; c.width = 536; c.height = 344; MR.levelPicture(c, MR.level(id));
+    });
+  }
+  root.addEventListener('keydown', function (e) { if (e.key === 'Escape' && mapOpen) openMap(false); });
   $('result-next').addEventListener('click', function (e) {
     e.stopPropagation(); visit(MR.levels[MR.levels.indexOf(level) + 1]);
   });

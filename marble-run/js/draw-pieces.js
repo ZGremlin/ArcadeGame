@@ -197,11 +197,11 @@
       var x = start.x * G, y = start.y * G;
       ink.shape(ctx, [[x - 20, y - 26], [x + 20, y - 26], [x + 20, y + 14], [x - 20, y + 14]], '#efe3c6', { seed: 31, w: 1.8, pools: 3 });
     },
-    front: function (ctx, start) {
+    front: function (ctx, start, unnamed) {
       var x = start.x * G, y = start.y * G;
       ink.shape(ctx, [[x - 25, y - 28], [x - 17, y - 28], [x - 15, y + 15], [x - 21, y + 15]], '#c9ad7a', { seed: 32, w: 2.4, pools: 2 });
       ink.shape(ctx, [[x + 25, y - 28], [x + 17, y - 28], [x + 15, y + 15], [x + 21, y + 15]], '#c9ad7a', { seed: 33, w: 2.4, pools: 2 });
-      ink.text(ctx, 'start', x + 52, y - 8, 21, 'rgba(43,38,34,0.75)');
+      if (!unnamed) ink.text(ctx, 'start', x + 52, y - 8, 21, 'rgba(43,38,34,0.75)');
     }
   };
 

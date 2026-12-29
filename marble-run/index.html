@@ -4,13 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Marble Run</title>
-<meta name="claude:search" content="A hand-drawn marble run building game. Place ramps, pinwheels, springs, a cannon and a flipper on a grid, then drop a glass-blue marble and score as it runs to the cup. Has three levels with stars, a free build mode, practice tests, undo, a follow camera and sound. Watercolour and ink on cream paper, similar to a Rube Goldberg machine or pinball.">
+<meta name="claude:search" content="A hand-drawn marble run building game. Place ramps, pinwheels, springs, a cannon and a flipper on a grid, then drop a glass-blue marble and score as it runs to the cup. Has twelve levels with stars, a free build mode, practice tests, undo, a follow camera and sound. Watercolour and ink on cream paper, similar to a Rube Goldberg machine or pinball.">
 <link rel="stylesheet" href="css/font.css">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
 <div id="stage">
-  <div id="levels" role="group" aria-label="Levels"></div>
+  <div id="levels" role="group" aria-label="Where to play">
+    <button id="go-free" type="button">Free build</button>
+    <button id="go-map" type="button" aria-expanded="false" aria-controls="map"></button>
+    <button id="go-level" type="button"></button>
+  </div>
+  <div id="map" role="group" aria-label="Pick a level" hidden></div>
   <div id="play">
   <canvas id="board" aria-label="Marble run play area"></canvas>
   <div id="score">

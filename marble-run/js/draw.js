@@ -269,6 +269,22 @@
     });
   };
 
+  // A small picture of a level for the level page: its start, its cup and the pieces already placed.
+  MR.levelPicture = function (canvas, level) {
+    var x = canvas.getContext('2d'), a = level.start, b = level.cup, W = canvas.width, H = canvas.height;
+    var x0 = Math.min(a.x * G - 45, b.x * G - 85), x1 = Math.max(a.x * G + 45, b.x * G + 85), y0 = Math.min(a.y * G - 40, b.y * G - 30), y1 = Math.max(a.y * G + 40, b.y * G + 115);
+    level.opening.forEach(function (p) { var q = MR.pieceBox(p); x0 = Math.min(x0, q.x0 - 20); x1 = Math.max(x1, q.x1 + 20); y0 = Math.min(y0, q.y0 - 20); y1 = Math.max(y1, q.y1 + 20); });
+    var k = Math.min(W / (x1 - x0), H / (y1 - y0), W / 640);
+    x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, W, H);
+    x.setTransform(k, 0, 0, k, W / 2 - (x0 + x1) / 2 * k, H / 2 - (y0 + y1) / 2 * k);
+    MR.art.start.behind(x, a); MR.art.cup.behind(x, b);
+    level.opening.forEach(function (p) { if (MR.art[p.type].behind) MR.art[p.type].behind(x, p); });
+    level.opening.forEach(function (p) { if (MR.art[p.type].live) MR.art[p.type].live(x, p, { shots: C.LAUNCHES, time: 0, hidePips: true }); });
+    MR.drawMarble(x, a.x * G, a.y * G, 0);
+    level.opening.forEach(function (p) { if (MR.art[p.type].front) MR.art[p.type].front(x, p); });
+    MR.art.start.front(x, a, true); MR.art.cup.front(x, b);
+  };
+
   // A small picture of a piece for a tray or menu button.
   MR.pieceIcon = function (type, w, h) {
     var c = sheet(), x = c.getContext('2d'), k = 2, p = MR.freshPiece(type, 0, 0);
