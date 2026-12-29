@@ -297,5 +297,10 @@ Object.keys(tally).forEach(n => { const t = tally[n];
   check('no start is hidden by the score or the result strip', MR.levels.slice(1).every(l => l.start.x < 6 || (l.start.x <= 24 ? l.start.y >= 3 : l.start.y >= 5)));
   check('stars need the cup', MR.starsFor(MR.levels[1], 'left', 99999) === 0 && MR.starsFor(MR.levels[1], 'cup', 1) === 1);
 }
+// 8. The one-file copy matches the game
+{
+  const copy = path.join(__dirname, '..', '..', 'play-marble-run.html');
+  if (fs.existsSync(copy)) check('play-marble-run.html is up to date', fs.readFileSync(copy, 'utf8') === require('../make-one-file.js')(), 'if not: node marble-run/make-one-file.js');
+}
 console.log(failed ? '\n' + failed + ' FAILED' : '\nAll passed');
 process.exit(failed ? 1 : 0);

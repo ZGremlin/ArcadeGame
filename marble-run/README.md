@@ -56,6 +56,7 @@ Each level's best score, stars and tower are remembered in the browser.
 | `js/sound.js` | Sounds, all made in code |
 | `js/controls.js` | Mouse, keyboard and buttons |
 | `js/main.js` | Ties it all together |
+| `make-one-file.js` | Packs the game into `../play-marble-run.html`, one file that is easy to share |
 | `tests/run-tests.js` | Automatic checks: `node tests/run-tests.js` |
 
 ## Status
