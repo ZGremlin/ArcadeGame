@@ -114,11 +114,13 @@
 
   // Would this piece fit? A piece never clashes with itself (same id).
   B.fits = function (p) {
-    var type = MR.pieceTypes[p.type];
-    if (type.fixture && type.valid && !type.valid(p)) return false;
+    var type = MR.pieceTypes[p.type], page = MR.pageOf(this.level);
+    if (type.valid && type.fixture && !type.valid(p, page)) return false;
     return room(p).every(function (s) {
-      return s.ax >= 0 && s.bx >= 0 && s.ax <= C.WIDTH && s.bx <= C.WIDTH && s.ay >= 0 && s.by >= 0 && s.ay <= C.HEIGHT && s.by <= C.HEIGHT;
-    }) && !MR.fixtures(this.level).concat(this.tower.pieces).some(function (q) { return q.id !== p.id && clash(p, q); });
+      return s.ax >= 0 && s.bx >= 0 && s.ax <= page.w && s.bx <= page.w && s.ay >= 0 && s.by >= 0 && s.ay <= page.h && s.by <= page.h;
+    }) && !MR.fixtures(this.level).concat(this.tower.pieces).some(function (q) {
+      return q.id !== p.id && Math.abs(q.x - p.x) < 20 && Math.abs(q.y - p.y) < 20 && clash(p, q);   // nothing reaches 10 squares
+    });
   };
 
   // ---- Making changes ----
@@ -197,12 +199,17 @@
     },
     // Ramps switch between long and short; curves step through their sizes. Other pieces: null.
     length: function (p) {
-      var sizes = MR.pieceTypes[p.type].sizes;
-      if (sizes) return { size: sizes[(sizes.indexOf(p.size) + 1) % sizes.length] };
+      var sizes = MR.pieceTypes[p.type].sizes, lengths = MR.pieceTypes[p.type].lengths;
+      if (sizes) return { size: sizes[(sizes.indexOf(p.size || sizes[0]) + 1) % sizes.length] };
+      if (lengths) return { w: lengths[(lengths.indexOf(p.w) + 1) % lengths.length] };
       return p.type === 'ramp' ? { w: p.w === 6 ? 3 : 6, h: p.w === 6 ? Math.min(p.h, 3) : p.h } : null;
     },
     // Drag one end of a ramp; the other end stays put.
     rampEnd: function (p, highEnd, x, y) {
+      if (p.type === 'straight') return MR.pieceTypes.straight.lengths.map(function (w) {   // here the "high" end is the left one
+        var ex = highEnd ? p.x + p.w - w : p.x + w;
+        return { far: Math.abs(ex * G - x), to: { x: highEnd ? ex : p.x, w: w }, endIsHigh: highEnd };
+      }).sort(function (a, b) { return a.far - b.far; });
       var d = p.flip ? -1 : 1, fx = highEnd ? p.x + d * p.w : p.x, fy = highEnd ? p.y + p.h : p.y, options = [];
       MR.rampShapes.forEach(function (s) {
         [1, -1].forEach(function (dir) {          // the moving end, to either side, above or below
@@ -217,6 +224,30 @@
       });
       return options.sort(function (a, b) { return a.far - b.far; });
     }
+  };
+
+  // Where the track of a piece begins and ends, in squares. A straight piece clicks onto these.
+  MR.trackEnds = function (p) {
+    if (p.type === 'flipper') return [{ x: p.x, y: p.y }];
+    if (!track(p)) return [];
+    var bars = MR.pieceTypes[p.type].bars(p), last = MR.pieceTypes[p.type].hoop ? bars[0] : bars[bars.length - 1];
+    return [{ x: bars[0].ax / G, y: bars[0].ay / G }, { x: last.bx / G, y: last.by / G }].filter(function (e) {
+      return Math.abs(e.x - Math.round(e.x)) + Math.abs(e.y - Math.round(e.y)) < 1e-6;
+    }).map(function (e) { return { x: Math.round(e.x), y: Math.round(e.y) }; });
+  };
+  // A straight piece held at (x, y), not yet lined up with the squares: the nearest place where it joins other track.
+  B.magnet = function (p, x, y) {
+    var found = null, near = 0.9, self = this;
+    this.tower.pieces.forEach(function (q) {
+      if (q.id === p.id) return;
+      MR.trackEnds(q).forEach(function (e) {
+        [0, p.w].forEach(function (side) {
+          var far = Math.hypot(e.x - side - x, e.y - y), at = Object.assign({}, p, { x: e.x - side, y: e.y });
+          if (far < near && self.fits(at)) { near = far; found = { x: at.x, y: at.y }; }
+        });
+      });
+    });
+    return found;
   };
 
   // A fresh piece of each kind, as it comes out of the tray.
@@ -244,6 +275,8 @@
       var all = ways(p);
       if (type === 'ramp') {
         all = all.concat(ways(Object.assign({}, p, { w: 3 })), ways(Object.assign({}, p, { flip: true })), ways(Object.assign({}, p, { w: 3, flip: true })));
+      } else if (type === 'straight') {
+        [3, 2, 1].forEach(function (w) { all.push(Object.assign({}, p, { w: w })); });
       } else if (type === 'curve') {
         [2, 3].forEach(function (s) { all.push(Object.assign({}, p, { size: s }), Object.assign({}, p, { size: s, flip: true })); });
       } else if (p.flip === false) all.push(Object.assign({}, p, { flip: true }));

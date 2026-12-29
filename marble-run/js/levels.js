@@ -3,11 +3,13 @@
 // Each has a start, a cup and a supply of pieces. Levels also have star targets,
 // and an opening: a piece or two already placed, so there is something to DROP on right away.
 //
+// size makes a level's page bigger, and a cup can have a shape and a size (see MR.cupForm).
+//
 // To add a level, add a line here with a new id. Keep starts clear of the score in the
 // top right corner and of the result strip along the top (squares 6 to 24, rows 0 to 2).
 (function (root) {
   'use strict';
-  var MR = root.MR, MANY = Infinity;
+  var MR = root.MR, C = MR.config, MANY = Infinity;
 
   function ramp(id, x, y, w, h, flip) { return { id: id, type: 'ramp', x: x, y: y, w: w, h: h, flip: !!flip }; }
   function spring(id, x, y, tilt) { return { id: id, type: 'spring', x: x, y: y, tilt: tilt }; }
@@ -16,8 +18,8 @@
 
   MR.levels = [
     // The sandbox: an empty page. The player places the ball and the cup too, and has as many other pieces as they like.
-    { id: 'free', name: 'Sandbox', open: true,
-      supply: { ball: 1, cup: 1, ramp: MANY, curve: MANY, jump: MANY, loop: MANY, pinwheel: MANY, spring: MANY, cannon: MANY, flipper: MANY,
+    { id: 'free', name: 'Sandbox', open: true, size: 3,
+      supply: { ball: 1, cup: 1, ramp: MANY, straight: MANY, curve: MANY, jump: MANY, loop: MANY, pinwheel: MANY, spring: MANY, cannon: MANY, flipper: MANY,
         sling: MANY, glove: MANY, seesaw: MANY, bucket: MANY, ferris: MANY, fan: MANY } },
 
     { id: 'steps', name: 'Down the steps', start: { x: 3, y: 1 }, cup: { x: 22, y: 14 },
@@ -68,12 +70,18 @@
     return MR.levels.filter(function (l) { return l.id === id; })[0] || MR.levels[0];
   };
 
+  // How big a level's page is. size 2 is twice as wide and twice as tall as an ordinary page.
+  MR.pageOf = function (level) {
+    var k = (level && level.size) || 1;
+    return { size: k, cols: C.COLS * k, rows: C.ROWS * k, w: C.WIDTH * k, h: C.HEIGHT * k, time: k > 1 ? C.BIG_TIME : C.MAX_TIME };
+  };
+
   // The ball's start and the cup: fixed in a level, but two more pieces on the sandbox page (or null, not placed yet).
   function placed(tower, type) { return tower.pieces.filter(function (p) { return p.type === type; })[0] || null; }
   MR.startOf = function (tower, level) { return level.open ? placed(tower, 'ball') : level.start; };
   MR.cupOf = function (tower, level) { return level.open ? placed(tower, 'cup') : level.cup; };
   MR.fixtures = function (level) { // a level's own two, in the shape of pieces
-    return level.open ? [] : [{ id: 0, type: 'ball', x: level.start.x, y: level.start.y }, { id: 0, type: 'cup', x: level.cup.x, y: level.cup.y }];
+    return level.open ? [] : [{ id: 0, type: 'ball', x: level.start.x, y: level.start.y }, Object.assign({ id: 0, type: 'cup' }, level.cup)];
   };
 
   // Stars need the cup. The second and third also need the score.

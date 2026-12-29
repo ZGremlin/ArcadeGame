@@ -49,7 +49,7 @@
     ramp: {
       behind: function (ctx, p) {
         var d = p.flip ? -1 : 1;
-        [0.16, 0.84].forEach(function (k, i) { // brackets on the wall behind
+        (p.w > 1 ? [0.16, 0.84] : [0.5]).forEach(function (k, i) { // brackets on the wall behind
           at(ctx, (p.x + d * p.w * k) * G, (p.y + p.h * k) * G, 0, function () {
             ctx.scale(d, 1);
             ink.shape(ctx, [[-14, 0], [9, 3], [9, 35], [-3, 35], [-3, 21]], COLOR.bracket, { seed: p.w + i, w: 2.2, pools: 2 });
@@ -72,7 +72,7 @@
           ink.line(ctx, [[1, -4], [L - 4, -4]], { seed: seed + 3, w: 1, color: 'rgba(43,38,34,0.7)' });
           ink.line(ctx, [[14, -1], [L * 0.55, -1]], { seed: seed + 7, w: 1.6, color: 'rgba(255,255,240,0.55)' });
           ink.hatch(ctx, 5, 1, 7, 0, -5, 6, 6, seed);
-          ink.hatch(ctx, L - 38, 1, 6, 0, -5, 6, 6, seed + 2);
+          if (L > 60) ink.hatch(ctx, L - 38, 1, 6, 0, -5, 6, 6, seed + 2);
         });
       }
     },
@@ -174,23 +174,49 @@
     }
   };
 
+  // A straight piece is a flat ramp of any length.
+  MR.art.straight = {
+    behind: function (ctx, p) { MR.art.ramp.behind(ctx, flat(p)); },
+    front: function (ctx, p) { MR.art.ramp.front(ctx, flat(p)); }
+  };
+  function flat(p) { return { x: p.x, y: p.y, w: p.w, h: 0, flip: false }; }
+
+  // Cups are drawn from the same numbers the marble bumps into (MR.cupForm). Each shape gives the
+  // left side of its outline from the rim down; the right side mirrors it.
+  var CUPS = {
+    funnel: function (f) {
+      var a = f.mouth, n = f.neck;
+      return { rim: 13, side: [[-a - 2, 6], [-n - 5, 48], [-n - 5, 86], [-n - 18, 92], [-n - 18, 101]], rings: [[47, n + 5], [86, n + 5]] };
+    },
+    mug: function (f) { return { rim: 9, side: [[-f.mouth - 3, 6], [-f.mouth, 62], [-f.mouth + 6, 71]], rings: [[14, f.mouth + 2]] }; },
+    goblet: function (f) {
+      var a = f.mouth;
+      return { rim: 11, side: [[-a - 3, 4], [-a * 0.93 - 4, 21], [-a * 0.62 - 3, 43], [-7, 54], [-5, 70], [-7, 84], [-29, 93], [-29, 101]], rings: [[10, a + 1]] };
+    },
+    bottle: function (f) {
+      var a = f.mouth, b = f.body;
+      return { rim: 7, side: [[-a - 4, 4], [-a - 4, 41], [-b - 4, 61], [-b - 4, 96], [-b, 101]], rings: [[12, a + 4], [40, a + 4]] };
+    }
+  };
   MR.art.cup = {
     behind: function (ctx, cup) {
-      var CX = cup.x * G, CY = cup.y * G;
-      ground(ctx, CX, CY + 101, 62, 2);
-      ink.shape(ctx, ink.oval(CX, CY - 1, 70, 13), '#edd092', { seed: 21, w: 2.8 });
-      ink.hatch(ctx, CX + 20, CY + 2, 7, -0.6, -4, 7, 5, 4);
+      var CX = cup.x * G, CY = cup.y * G, f = MR.cupForm(cup), look = CUPS[cup.shape || 'funnel'](f);
+      ground(ctx, CX, CY + f.low, Math.max(44, f.mouth * 0.94), 2);
+      if (cup.shape === 'mug') {                                // the handle
+        var h = f.walls.slice(-3), pts = [[h[0][0], h[0][1]]].concat(h.map(function (w) { return [w[2], w[3]]; })).map(function (q) { return [CX + q[0], CY + q[1]]; });
+        ink.line(ctx, pts, { seed: 12, w: 11 }); ink.line(ctx, pts, { seed: 12, w: 5.5, color: COLOR.cup });
+      }
+      ink.shape(ctx, ink.oval(CX, CY - 1, f.mouth + 4, look.rim), '#edd092', { seed: 21, w: 2.8 });
+      ink.hatch(ctx, CX + f.mouth * 0.3, CY + 2, 7, -0.6, -4, 7, f.mouth > 40 ? 5 : 3, 4);
     },
     front: function (ctx, cup) {
-      var CX = cup.x * G, CY = cup.y * G;
-      var rim = ink.oval(CX, CY - 1, 70, 13, Math.PI, 0).map(function (q) { return [q[0], q[1]]; });
-      var lower = rim.concat([[CX + 68, CY + 6], [CX + 27, CY + 48], [CX + 27, CY + 86], [CX + 40, CY + 92], [CX + 40, CY + 101],
-        [CX - 40, CY + 101], [CX - 40, CY + 92], [CX - 27, CY + 86], [CX - 27, CY + 48], [CX - 68, CY + 6]]);
-      ink.shape(ctx, lower, COLOR.cup, { seed: 23, w: 3.2, pools: 8 });
-      ink.line(ctx, ink.oval(CX, CY + 47, 27, 5, Math.PI, 0), { seed: 5, w: 1.8 });
-      ink.line(ctx, ink.oval(CX, CY + 86, 27, 5, Math.PI, 0), { seed: 6, w: 1.8 });
-      ink.hatch(ctx, CX + 52, CY + 18, -7, 7, -13, 3, 5, 8);
-      ink.hatch(ctx, CX + 24, CY + 56, 0, 6, -12, 2, 5, 9);
+      var CX = cup.x * G, CY = cup.y * G, f = MR.cupForm(cup), look = CUPS[cup.shape || 'funnel'](f), a = f.mouth;
+      var right = look.side.map(function (q) { return [CX - q[0], CY + q[1]]; }), left = look.side.map(function (q) { return [CX + q[0], CY + q[1]]; }).reverse();
+      var rim = ink.oval(CX, CY - 1, a + 4, look.rim, Math.PI, 0);
+      ink.shape(ctx, rim.concat(right, left), COLOR.cup, { seed: 23, w: 3.2, pools: 8 });
+      look.rings.forEach(function (r, i) { ink.line(ctx, ink.oval(CX, CY + r[0], r[1], 5, Math.PI, 0), { seed: 5 + i, w: 1.8 }); });
+      if (!cup.shape || cup.shape === 'funnel') ink.hatch(ctx, CX + a * 0.79, CY + 18, -7, 7, -13, 3, a > 40 ? 5 : 3, 8);
+      ink.hatch(ctx, CX + (f.neck || f.body || a) - (f.neck ? -2 : 4), CY + (cup.shape === 'bottle' ? 68 : f.neck ? 56 : 18), 0, 6, -12, 2, cup.shape === 'goblet' ? 3 : 5, 9);
     }
   };
   // Where the marble starts: a small open chute.
@@ -199,12 +225,12 @@
       var x = start.x * G, y = start.y * G;
       ink.shape(ctx, [[x - 20, y - 26], [x + 20, y - 26], [x + 20, y + 14], [x - 20, y + 14]], '#efe3c6', { seed: 31, w: 1.8, pools: 3 });
     },
-    front: function (ctx, start, unnamed) {
+    front: function (ctx, start, o) {          // o: { page } to keep the word on the page, or { unnamed }
       var x = start.x * G, y = start.y * G;
       ink.shape(ctx, [[x - 25, y - 28], [x - 17, y - 28], [x - 15, y + 15], [x - 21, y + 15]], '#c9ad7a', { seed: 32, w: 2.4, pools: 2 });
       ink.shape(ctx, [[x + 25, y - 28], [x + 17, y - 28], [x + 15, y + 15], [x + 21, y + 15]], '#c9ad7a', { seed: 33, w: 2.4, pools: 2 });
-      var edge = start.x > C.COLS - 3;      // no room beside it, so the word goes underneath
-      if (!unnamed) ink.text(ctx, 'start', edge ? x - 4 : x + 58, edge ? y + 30 : y - 8, 21, 'rgba(43,38,34,0.75)');
+      var edge = o && o.page && start.x > o.page.cols - 3;      // no room beside it, so the word goes underneath
+      if (!o || !o.unnamed) ink.text(ctx, 'start', edge ? x - 4 : x + 58, edge ? y + 30 : y - 8, 21, 'rgba(43,38,34,0.75)');
     }
   };
 

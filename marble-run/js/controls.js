@@ -22,14 +22,16 @@
       power: Math.max(0, Math.min(C.CANNON_MAX_POWER, Math.round((Math.hypot(dx, dy) - NEAR) / STEP))) };
   }
   function rampHandles(p) {
-    var s = MR.pieceTypes.ramp.bars(p)[0];
+    var s = MR.pieceTypes[p.type].bars(p)[0];
     return [{ kind: 'end', id: p.id, high: true, x: s.ax, y: s.ay }, { kind: 'end', id: p.id, high: false, x: s.bx, y: s.by }];
   }
 
-  // game: { builder, sound, canBuild, touched, say, drop, test, stop, flip, starter, mute, running }
+  // game: { builder, camera, sound, canBuild, touched, say, drop, test, stop, flip, starter, mute, running }
   MR.Controls = function (game, el) {
-    var builder = game.builder, sound = game.sound;
-    var mouse = { x: -99, y: -99, inside: false };
+    var builder = game.builder, sound = game.sound, camera = game.camera;
+    var mouse = { x: -99, y: -99, sx: -99, sy: -99, inside: false };   // on the page, and in the window (sx, sy)
+    var fingers = {}, pinch = null; // two fingers zoom and move the page
+    var slide = null;      // the empty page being dragged along: { sx, sy }
     var selected = null;   // id of the clicked piece
     var carry = null;      // { piece, from (id or null), grab, click (stuck to the mouse until clicked), ok }
     var press = null;      // a mouse press that may turn into a click or a drag
@@ -38,31 +40,34 @@
     var kind = KINDS[0];   // the tray tab that is showing
 
     // ---- Helpers ----
-    function point(e) {
+    function place(e) {   // where in the window
       var r = el.canvas.getBoundingClientRect();
-      return { x: (e.clientX - r.left) * C.WIDTH / r.width, y: (e.clientY - r.top) * C.HEIGHT / r.height };
+      return { sx: (e.clientX - r.left) * C.WIDTH / r.width, sy: (e.clientY - r.top) * C.HEIGHT / r.height };
     }
-    function onPage(q) { return q.x >= 0 && q.x <= C.WIDTH && q.y >= 0 && q.y <= C.HEIGHT; }
+    function point(e) { var q = place(e); return Object.assign(q, camera.toPage(q.sx, q.sy)); }
+    function reach(px) { return px / camera.zoom; }     // a distance on screen, measured on the page
+    function inWindow(q) { return q.sx >= 0 && q.sx <= C.WIDTH && q.sy >= 0 && q.sy <= C.HEIGHT; }
     function nearest(q) { return { x: Math.round(q.x / G), y: Math.round(q.y / G) }; }
     function handles() {
       var list = [];
       if (!game.canBuild() || carry) return list;
       builder.tower.pieces.forEach(function (p) {
         if (MR.canAim(p)) list.push(aimHandle(p));
-        if (p.type === 'ramp' && p.id === selected) list = list.concat(rampHandles(p));
+        if ((p.type === 'ramp' || p.type === 'straight') && p.id === selected) list = list.concat(rampHandles(p));
       });
       list.forEach(function (h) { h.active = !!pull && pull.handle.id === h.id && pull.handle.kind === h.kind; });
       return list;
     }
     function handleAt(q) {
       return handles().filter(function (h) {
-        return Math.hypot(h.x - q.x, h.y - q.y) < 17;
+        return Math.hypot(h.x - q.x, h.y - q.y) < reach(17);
       }).pop() || null;
     }
     function pieceAt(q) {
-      var best = null, near = 13;
+      var best = null, near = reach(13), f;
       builder.tower.pieces.forEach(function (p) {
-        if (p.type === 'cup' && Math.abs(q.x - p.x * G) < 60 && q.y > p.y * G && q.y < p.y * G + 100) { near = 0; best = p; }   // it is hollow
+        if (Math.abs(q.x - p.x * G) > 420 || Math.abs(q.y - p.y * G) > 420) return;
+        if (p.type === 'cup' && (f = MR.cupForm(p)) && Math.abs(q.x - p.x * G) < f.mouth - 4 && q.y > p.y * G && q.y < p.y * G + f.low) { near = 0; best = p; }   // it is hollow
         MR.pieceTypes[p.type].bars(p, 0).forEach(function (s) {
           var d = MR.pointToBar(q.x, q.y, s) - s.r;
           if (d < near) { near = d; best = p; }
@@ -72,7 +77,7 @@
     }
 
     // ---- Menus ----
-    function put(menu, x, y) { // centred on x, and kept on the page
+    function put(menu, x, y) { // centred on x, and kept in the window
       menu.hidden = false;
       var w = menu.offsetWidth, h = menu.offsetHeight;
       menu.style.left = Math.max(8, Math.min(C.WIDTH - w - 8, x - w / 2)) + 'px';
@@ -86,13 +91,14 @@
         el.flip.hidden = !MR.edits.flip(p);
         el.turn.hidden = !MR.edits.turns(p).length;
         el.length.hidden = !MR.edits.length(p);
-        var sizes = MR.pieceTypes[p.type].sizes;
-        el.length.textContent = sizes ? (p.size === sizes[sizes.length - 1] ? 'Smaller' : 'Bigger') : p.w === 6 ? 'Shorter' : 'Longer';
-        var b = MR.pieceBox(p), below = b.y1 + 20;
+        el.turn.textContent = p.type === 'cup' ? 'Shape' : 'Rotate';
+        var to = MR.edits.length(p), sizes = MR.pieceTypes[p.type].sizes;
+        if (to) el.length.textContent = sizes ? (to.size > (p.size || sizes[0]) ? 'Bigger' : 'Smaller') : to.w > p.w ? 'Longer' : 'Shorter';
+        var b = MR.pieceBox(p), from = camera.toWindow(b.x0, b.y0), end = camera.toWindow(b.x1, b.y1), below = end.y + 20;
         el.pieceMenu.hidden = false;
-        put(el.pieceMenu, (b.x0 + b.x1) / 2, below + el.pieceMenu.offsetHeight < C.HEIGHT - 6 ? below : b.y0 - 20 - el.pieceMenu.offsetHeight);
+        put(el.pieceMenu, (from.x + end.x) / 2, below + el.pieceMenu.offsetHeight < C.HEIGHT - 6 ? below : from.y - 20 - el.pieceMenu.offsetHeight);
       }
-      if (!spot || !free) { spot = null; el.addMenu.hidden = true; }
+      if (!spot || !free) { spot = null; el.addMenu.hidden = true; } else if (!el.addMenu.hidden) placeAdd();
       var many = TYPES.filter(function (t) { return builder.level.supply[t]; }).length > ONE_ROW;
       var set = !builder.left('ball') && !builder.left('cup');   // both on the page: that tab has done its job
       if (set && kind === 'basics') kind = 'ramps';
@@ -126,8 +132,11 @@
         showLeft(a, t, builder.left(t));
       });
       el.addMenu.hidden = false;
-      var h = el.addMenu.offsetHeight, y = spot.y * G;
-      put(el.addMenu, spot.x * G, y + 18 + h < C.HEIGHT ? y + 18 : y - 18 - h);
+      placeAdd();
+    }
+    function placeAdd() {
+      var h = el.addMenu.offsetHeight, at = camera.toWindow(spot.x * G, spot.y * G);
+      put(el.addMenu, at.x, at.y + 18 + h < C.HEIGHT ? at.y + 18 : at.y - 18 - h);
     }
 
     // ---- Carrying a piece ----
@@ -136,12 +145,14 @@
       if (p.type === 'cup') return { x: 0, y: 50 };
       if (p.type === 'loop') return { x: 0, y: -p.size * G };
       if (p.type === 'jump') return { x: (p.flip ? -1 : 1) * 100, y: 70 };
+      if (p.type === 'straight') return { x: p.w * G / 2, y: 0 };
       return p.type === 'ramp' ? { x: (p.flip ? -1 : 1) * p.w * G / 2, y: p.h * G / 2 } : { x: 0, y: 0 };
     }
     function follow() {
-      var p = carry.piece;
-      p.x = Math.max(0, Math.min(C.COLS, Math.round((mouse.x - carry.grab.x) / G)));
-      p.y = Math.max(0, Math.min(C.ROWS, Math.round((mouse.y - carry.grab.y) / G)));
+      var p = carry.piece, x = (mouse.x - carry.grab.x) / G, y = (mouse.y - carry.grab.y) / G, page = camera.page;
+      var to = p.type === 'straight' && builder.magnet(p, x, y);   // it clicks onto the end of other track
+      p.x = to ? to.x : Math.max(0, Math.min(page.cols, Math.round(x)));
+      p.y = to ? to.y : Math.max(0, Math.min(page.rows, Math.round(y)));
       carry.ok = builder.fits(p);
     }
     function pickUp(piece, from, grab, click) {
@@ -153,7 +164,7 @@
     function letGo() { carry = null; game.say(''); refresh(); }
     function putDown() {
       var c = carry, p = c.piece, placed;
-      if (!onPage(mouse)) {                       // dropped back on the tray
+      if (!inWindow(mouse)) {                     // dropped back on the tray
         letGo();
         if (c.from !== null) { builder.remove(c.from); sound.lift(); }
         return;
@@ -197,7 +208,11 @@
     // ---- Mouse ----
     el.canvas.addEventListener('pointerdown', function (e) {
       sound.wake();
-      if (e.button !== 0) return;
+      if (e.pointerType === 'touch') {
+        fingers[e.pointerId] = place(e);
+        if (Object.keys(fingers).length === 2) { startPinch(); return; }
+      }
+      if (e.button !== 0 || pinch || !e.isPrimary) return;
       Object.assign(mouse, point(e));
       if (!game.canBuild()) return;
       e.preventDefault(); game.touched();
@@ -208,23 +223,31 @@
         spot = null; builder.begin(); refresh(); return;
       }
       p = pieceAt(mouse);
-      press = { x: mouse.x, y: mouse.y, piece: p, wasOpen: spot !== null || selected !== null };
+      press = { x: mouse.x, y: mouse.y, sx: mouse.sx, sy: mouse.sy, piece: p, wasOpen: spot !== null || selected !== null };
     });
     root.addEventListener('pointermove', function (e) {
+      if (fingers[e.pointerId]) fingers[e.pointerId] = place(e);
+      if (pinch) { movePinch(); return; }
+      if (!e.isPrimary) return;
       Object.assign(mouse, point(e)); mouse.inside = e.target === el.canvas;
-      if (pull) {
+      if (slide) {
+        camera.pan(mouse.sx - slide.sx, mouse.sy - slide.sy); slide = { sx: mouse.sx, sy: mouse.sy };
+        Object.assign(mouse, camera.toPage(mouse.sx, mouse.sy));
+      } else if (pull) {
         if (pull.handle.kind === 'aim') builder.change(pull.handle.id, aimFrom(builder.find(pull.handle.id), mouse.x, mouse.y));
         else MR.edits.rampEnd(pull.was, pull.handle.high, mouse.x, mouse.y).slice(0, 5).some(function (o) { return builder.change(pull.handle.id, o.to); });
       } else if (carry) follow();
-      else if (press && Math.hypot(mouse.x - press.x, mouse.y - press.y) > 6) {
+      else if (press && Math.hypot(mouse.sx - press.sx, mouse.sy - press.sy) > 6) {
         if (press.type) pickUp(MR.freshPiece(press.type, 0, 0), null, null, false);
         else if (press.piece) pickUp(press.piece, press.piece.id, { x: press.x - press.piece.x * G, y: press.y - press.piece.y * G }, false);
-        else press = null;
+        else { slide = { sx: press.sx, sy: press.sy }; press = null; closeAll(); }
       }
-      el.canvas.style.cursor = !game.canBuild() ? 'default' : pull || carry ? 'grabbing' : handleAt(mouse) || pieceAt(mouse) ? 'grab' : 'pointer';
+      el.canvas.style.cursor = !game.canBuild() ? 'default' : slide || pull || carry ? 'grabbing' : handleAt(mouse) || pieceAt(mouse) ? 'grab' : 'pointer';
     });
     root.addEventListener('pointerup', function (e) {
+      if (lift(e)) return;
       Object.assign(mouse, point(e));
+      if (slide) { slide = null; return; }
       if (pull) { pull = null; builder.end(); refresh(); return; }
       if (carry && !carry.click) { putDown(); return; }
       if (!press || press.type) return;           // a click on the tray is handled by the button itself
@@ -233,9 +256,47 @@
       else if (was.wasOpen) closeAll();
       else openAdd(mouse);
     });
-    root.addEventListener('pointercancel', function () {
-      press = null; if (pull) { pull = null; builder.end(); } if (carry) letGo(); refresh();
+    root.addEventListener('pointercancel', function (e) {
+      if (lift(e)) return;
+      press = slide = null; if (pull) { pull = null; builder.end(); } if (carry) letGo(); refresh();
     });
+
+    // ---- Zooming ----
+    // Two fingers: whatever one finger had begun is put back, and nothing else happens until both have lifted.
+    function lift(e) {
+      if (e.pointerType !== 'touch') return false;
+      delete fingers[e.pointerId];
+      if (!pinch) return !e.isPrimary;
+      if (!Object.keys(fingers).length) pinch = null;
+      return true;
+    }
+    function startPinch() {
+      press = slide = null;
+      if (pull) { builder.change(pull.handle.id, pull.was); pull = null; builder.end(); }
+      if (carry) letGo();
+      pinch = span() || {}; closeAll();
+    }
+    function span() {
+      var f = Object.keys(fingers).map(function (k) { return fingers[k]; });
+      if (f.length < 2) return null;
+      return { sx: (f[0].sx + f[1].sx) / 2, sy: (f[0].sy + f[1].sy) / 2, wide: Math.max(20, Math.hypot(f[0].sx - f[1].sx, f[0].sy - f[1].sy)) };
+    }
+    function movePinch() {
+      var now = span();
+      if (now && pinch.wide && game.canLook()) { camera.pan(now.sx - pinch.sx, now.sy - pinch.sy); camera.zoomAt(now.wide / pinch.wide, now.sx, now.sy, true); }
+      if (now) pinch = now;
+    }
+    el.canvas.addEventListener('wheel', function (e) {
+      e.preventDefault();
+      if (!game.canLook()) return;
+      var q = place(e), by = e.deltaY * (e.deltaMode === 1 ? 30 : e.deltaMode === 2 ? 400 : 1);
+      camera.zoomAt(Math.exp(-Math.max(-240, Math.min(240, by)) * (e.ctrlKey ? 0.01 : 0.0016)), q.sx, q.sy, true);
+    }, { passive: false });
+    function zoomBy(times) { if (game.canLook()) camera.zoomAt(times, C.WIDTH / 2, C.HEIGHT / 2); }
+    button(el.closer, function () { zoomBy(1.5); });
+    button(el.further, function () { zoomBy(1 / 1.5); });
+    button(el.whole, function () { if (game.canLook()) camera.whole(); });
+    button(el.action, game.action);
 
     // ---- Buttons ----
     KINDS.forEach(function (k) { button(el.kind[k], function () { kind = k; refresh(); }); });
@@ -255,10 +316,10 @@
     TYPES.forEach(function (t) {
       el.tray[t].button.addEventListener('pointerdown', function (e) {
         sound.wake();
-        if (e.button !== 0 || !game.canBuild()) return;
+        if (e.button !== 0 || !e.isPrimary || !game.canBuild()) return;
         e.preventDefault();                       // no text or image dragging
         game.touched(); if (carry) letGo();
-        Object.assign(mouse, point(e)); press = { x: mouse.x, y: mouse.y, type: t };
+        Object.assign(mouse, point(e)); press = { x: mouse.x, y: mouse.y, sx: mouse.sx, sy: mouse.sy, type: t };
       });
       button(el.tray[t].button, function () {     // a plain click: the piece sticks to the mouse
         press = null;
@@ -270,7 +331,7 @@
         if (made) { sound.place(); select(made.id); }
       });
     });
-    function cancel() { press = null; if (pull) { pull = null; builder.end(); } if (carry) letGo(); closeAll(); }
+    function cancel() { press = slide = null; if (pull) { pull = null; builder.end(); } if (carry) letGo(); closeAll(); }
 
     // ---- Keyboard ----
     root.addEventListener('keydown', function (e) {
@@ -282,6 +343,9 @@
       }
       var k = e.key.toLowerCase(), ctrl = e.ctrlKey || e.metaKey;
       if (k === 'm' && !ctrl) { game.mute(); return; }
+      if (!ctrl && (k === '+' || k === '=')) { zoomBy(1.5); return; }
+      if (!ctrl && k === '-') { zoomBy(1 / 1.5); return; }
+      if (!ctrl && k === '0') { if (game.canLook()) camera.whole(); return; }
       if (!game.canBuild()) return;
       if (ctrl && (k === 'z' || k === 'y')) {
         e.preventDefault(); game.touched();
@@ -296,10 +360,13 @@
 
     this.refresh = refresh;
     this.cancel = cancel;
+    this.viewMoved = function () { // the page slid under a mouse that may be standing still
+      Object.assign(mouse, camera.toPage(mouse.sx, mouse.sy)); if (carry) follow(); refresh();
+    };
     this.view = function () { // what the drawing code needs to know
       var free = game.canBuild(), p = selected !== null ? builder.find(selected) : null, hover = null;
       if (spot) hover = { x: spot.x, y: spot.y, open: true };
-      else if (free && mouse.inside && !carry && !pull && !p && !pieceAt(mouse) && !handleAt(mouse)) hover = nearest(mouse);
+      else if (free && mouse.inside && !carry && !pull && !slide && !pinch && !p && !pieceAt(mouse) && !handleAt(mouse)) hover = nearest(mouse);
       return { handles: handles(), ghost: carry, skip: carry ? carry.from : null, pulled: pull ? pull.handle.id : null, selected: free && !carry ? p : null, spot: hover };
     };
   };

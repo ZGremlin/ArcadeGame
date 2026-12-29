@@ -73,6 +73,14 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
 .star.full { fill: #f3bd45; }
 #levels .stars { display: flex; align-items: center; gap: 1px; }
 #levels .stars b { font-weight: normal; margin-left: 5px; color: #6d6154; }
+/* Zoom and the action camera, at the right of the top row. */
+#lens { margin-left: auto; display: flex; gap: 6px; height: 36px; }
+#levels #lens button { height: 34px; font-size: 20px; padding: 0 11px; gap: 7px; background: #fbf7ea; border: 2px solid var(--ink); border-radius: 11px 9px 12px 9px; }
+#levels #lens #closer, #levels #lens #further { width: 40px; padding: 0; justify-content: center; }
+#lens svg { width: 22px; height: 22px; }
+#lens b { font-weight: normal; width: 24px; text-align: left; color: #857866; }
+#levels #lens #action[aria-pressed="true"] { background: #f3bd45; height: 34px; cursor: pointer; }
+#lens #action[aria-pressed="true"] b { color: inherit; }
 /* The page for picking a level. It covers the play area and the buttons below it. */
 #map { position: absolute; left: 0; top: 48px; width: 1280px; height: 812px; padding: 20px 24px; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-template-rows: repeat(4, minmax(0, 1fr)); gap: 14px 16px; background: var(--paper); z-index: 2; }
 #map button { height: auto; padding: 7px 8px 7px 9px; display: grid; grid-template: 1fr auto / 1fr auto; align-items: center; text-align: left; font-size: 21px; white-space: nowrap; background: #fdfaf0; }
@@ -117,6 +125,12 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
     <button id="go-free" type="button">Sandbox</button>
     <button id="go-map" type="button" aria-expanded="false" aria-controls="map"></button>
     <button id="go-level" type="button"></button>
+    <div id="lens" role="group" aria-label="View">
+      <button id="action" type="button" title="Follow the marble up close during a run"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 10h17v14H3zM20 15l9-5v14l-9-5"/></svg>Action camera <b></b></button>
+      <button id="further" type="button" title="Zoom out (-)" aria-label="Zoom out"><svg viewBox="0 0 32 32"><path d="M7 16h18"/></svg></button>
+      <button id="closer" type="button" title="Zoom in (+)" aria-label="Zoom in"><svg viewBox="0 0 32 32"><path d="M7 16h18M16 7v18"/></svg></button>
+      <button id="whole" type="button" title="See the whole page (0)">Whole page</button>
+    </div>
   </div>
   <div id="map" role="group" aria-label="Pick a level" hidden></div>
   <div id="play">
@@ -167,6 +181,7 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
   var MR = root.MR = root.MR || {};
 
   MR.config = {
+    // The window you look through, which is also the size of an ordinary page. Bigger pages: see MR.pageOf.
     WIDTH: 1280, HEIGHT: 720, CELL: 40, COLS: 32, ROWS: 18,
 
     // Marble movement. Distances are pixels, times are seconds.
@@ -206,14 +221,15 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
 
     // Run endings
     TESTS: 3,               // practice runs, refilled by each DROP
-    MAX_TIME: 60,
+    MAX_TIME: 60, BIG_TIME: 120,      // seconds, on an ordinary page and on a bigger one
     STILL_TIME: 1, STILL_DISTANCE: 5,
 
     // Scoring
     PX_PER_POINT: 10, PIECE_BONUS: 250,
 
     // Camera
-    FOLLOW_ZOOM: 1.5
+    FOLLOW_ZOOM: 1.8, FAST_ZOOM: 1.35,  // close behind the marble, and a little further back when it is fast
+    MAX_ZOOM: 3
   };
 
   // Our own sine and cosine. Browsers are allowed to round these slightly
@@ -237,11 +253,13 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
 // Each has a start, a cup and a supply of pieces. Levels also have star targets,
 // and an opening: a piece or two already placed, so there is something to DROP on right away.
 //
+// size makes a level's page bigger, and a cup can have a shape and a size (see MR.cupForm).
+//
 // To add a level, add a line here with a new id. Keep starts clear of the score in the
 // top right corner and of the result strip along the top (squares 6 to 24, rows 0 to 2).
 (function (root) {
   'use strict';
-  var MR = root.MR, MANY = Infinity;
+  var MR = root.MR, C = MR.config, MANY = Infinity;
 
   function ramp(id, x, y, w, h, flip) { return { id: id, type: 'ramp', x: x, y: y, w: w, h: h, flip: !!flip }; }
   function spring(id, x, y, tilt) { return { id: id, type: 'spring', x: x, y: y, tilt: tilt }; }
@@ -250,8 +268,8 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
 
   MR.levels = [
     // The sandbox: an empty page. The player places the ball and the cup too, and has as many other pieces as they like.
-    { id: 'free', name: 'Sandbox', open: true,
-      supply: { ball: 1, cup: 1, ramp: MANY, curve: MANY, jump: MANY, loop: MANY, pinwheel: MANY, spring: MANY, cannon: MANY, flipper: MANY,
+    { id: 'free', name: 'Sandbox', open: true, size: 3,
+      supply: { ball: 1, cup: 1, ramp: MANY, straight: MANY, curve: MANY, jump: MANY, loop: MANY, pinwheel: MANY, spring: MANY, cannon: MANY, flipper: MANY,
         sling: MANY, glove: MANY, seesaw: MANY, bucket: MANY, ferris: MANY, fan: MANY } },
 
     { id: 'steps', name: 'Down the steps', start: { x: 3, y: 1 }, cup: { x: 22, y: 14 },
@@ -302,12 +320,18 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
     return MR.levels.filter(function (l) { return l.id === id; })[0] || MR.levels[0];
   };
 
+  // How big a level's page is. size 2 is twice as wide and twice as tall as an ordinary page.
+  MR.pageOf = function (level) {
+    var k = (level && level.size) || 1;
+    return { size: k, cols: C.COLS * k, rows: C.ROWS * k, w: C.WIDTH * k, h: C.HEIGHT * k, time: k > 1 ? C.BIG_TIME : C.MAX_TIME };
+  };
+
   // The ball's start and the cup: fixed in a level, but two more pieces on the sandbox page (or null, not placed yet).
   function placed(tower, type) { return tower.pieces.filter(function (p) { return p.type === type; })[0] || null; }
   MR.startOf = function (tower, level) { return level.open ? placed(tower, 'ball') : level.start; };
   MR.cupOf = function (tower, level) { return level.open ? placed(tower, 'cup') : level.cup; };
   MR.fixtures = function (level) { // a level's own two, in the shape of pieces
-    return level.open ? [] : [{ id: 0, type: 'ball', x: level.start.x, y: level.start.y }, { id: 0, type: 'cup', x: level.cup.x, y: level.cup.y }];
+    return level.open ? [] : [{ id: 0, type: 'ball', x: level.start.x, y: level.start.y }, Object.assign({ id: 0, type: 'cup' }, level.cup)];
   };
 
   // Stars need the cup. The second and third also need the score.
@@ -370,15 +394,23 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
     // The ball and the cup. The sandbox has one of each to place; a level has its own. The marble never "hits" these as pieces.
     ball: { // { x, y } : the middle of the marble before it drops
       label: 'Ball', group: 'basics', fixture: true, launches: 0, bounce: 0,
-      valid: function (p) { return p.x >= 1 && p.x < C.COLS && p.y >= 1 && p.y < C.ROWS; },
+      valid: function (p, page) { return p.x >= 1 && p.x < page.cols && p.y >= 1 && p.y < page.rows; },
       bars: function (p) { return [bar(p.x * G, p.y * G, p.x * G, p.y * G, C.MARBLE_R + 3)]; },
       turns: function () { return []; }, mirror: function () { return null; }
     },
-    cup: { // { x, y } : the middle of its mouth
-      label: 'Cup', group: 'basics', fixture: true, launches: 0, bounce: 0.2,
+    cup: { // { x, y, shape, size } : the middle of its mouth. Without a shape or size: a large funnel
+      label: 'Cup', group: 'basics', fixture: true, launches: 0, bounce: 0.2, sizes: [3, 2, 1],
+      fresh: { shape: 'funnel', size: 3 },
+      valid: function (p) {
+        return (p.shape === undefined || MR.cupShapes.indexOf(p.shape) >= 0) && (p.size === undefined || MR.pieceTypes.cup.sizes.indexOf(p.size) >= 0);
+      },
       bars: function (p) { return MR.cupBars(p); },
-      room: function (p) { return [bar(p.x * G - 66, p.y * G, p.x * G + 66, p.y * G, 4)]; },
-      turns: function () { return []; }, mirror: function () { return null; }
+      room: function (p) { var a = MR.cupForm(p).mouth; return [bar(p.x * G - a, p.y * G, p.x * G + a, p.y * G, 4)]; },
+      turns: function (p) { // "turning" a cup steps through its shapes
+        var now = MR.cupShapes.indexOf(p.shape || 'funnel');
+        return [1, 2, 3].map(function (n) { return { shape: MR.cupShapes[(now + n) % 4] }; });
+      },
+      mirror: function () { return null; }
     },
     ramp: { // { x, y, w, h, flip } : (x,y) is the high end
       label: 'Ramp', group: 'ramps', launches: 0, track: true,
@@ -387,6 +419,13 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
         return [bar(p.x * G, p.y * G, (p.x + dx) * G, (p.y + p.h) * G, C.RAMP_R)];
       },
       bounce: C.RAMP_BOUNCE
+    },
+    straight: { // { x, y, w } : flat, w squares long; (x,y) is the left end. Makes smooth joins
+      label: 'Straight', group: 'ramps', launches: 0, track: true, joins: true, bounce: C.RAMP_BOUNCE,
+      fresh: { w: 4 }, lengths: [1, 2, 3, 4, 5, 6, 7, 8],
+      valid: function (p) { return MR.pieceTypes.straight.lengths.indexOf(p.w) >= 0; },
+      bars: function (p) { return [bar(p.x * G, p.y * G, (p.x + p.w) * G, p.y * G, C.RAMP_R)]; },
+      turns: function () { return []; }, mirror: function () { return null; }
     },
 
     pinwheel: { // { x, y, flip } : turns clockwise, or the other way when flipped
@@ -487,17 +526,46 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
     }
   };
 
+  // ---- Cups ----
+  // Four shapes in three sizes. Each form is measured from the middle of the mouth, in pixels:
+  // mouth (half its width), walls (its solid lines: x, y, x, y, thickness), low (how tall it is), and
+  // in (the marble has landed once it is this deep, above this floor and this close to the middle).
+  // draw-pieces.js draws the same numbers, so what you see is what the marble hits.
+  MR.cupShapes = ['funnel', 'mug', 'goblet', 'bottle'];
+  function both(list) { // the left side, and the same again on the right
+    return list.concat(list.map(function (w) { return [-w[0], w[1], -w[2], w[3], w[4]]; }));
+  }
+  var FORMS = {
+    funnel: function (size) {
+      var a = [34, 48, 66][size - 1], n = [18, 20, 22][size - 1];
+      return { mouth: a, neck: n, low: 101, in: [50, 96, n],
+        walls: [[-a, 0, -n, 44, 4], [a, 0, n, 44, 4], [-n, 44, -n, 92, 4], [n, 44, n, 92, 4], [-n - 12, 96, n + 12, 96, 5]] };
+    },
+    mug: function (size) {
+      var a = [30, 42, 56][size - 1];
+      return { mouth: a, low: 71, in: [28, 66, a],
+        walls: both([[-a, 0, -a + 3, 62, 4]]).concat([[-a + 3, 66, a - 3, 66, 5],   // then the handle, which slopes so nothing rests on it
+          [a, 12, a + 19, 24, 3.5], [a + 19, 24, a + 17, 42, 3.5], [a + 17, 42, a - 2, 52, 3.5]]) };
+    },
+    goblet: function (size) {
+      var a = [32, 44, 60][size - 1];
+      return { mouth: a, low: 101, in: [20, 50, a],
+        walls: both([[-a, 0, -a * 0.93, 20, 4], [-a * 0.93, 20, -a * 0.62, 40, 4], [-a * 0.62, 40, 0, 50, 4], [0, 86, -26, 96, 5]]).concat([[0, 50, 0, 86, 4]]) };
+    },
+    bottle: function (size) {
+      var a = [24, 30, 38][size - 1], b = a + 16;
+      return { mouth: a, body: b, low: 101, in: [42, 96, b],
+        walls: both([[-a, 0, -a, 42, 4], [-a, 42, -b, 62, 4], [-b, 62, -b, 94, 4]]).concat([[-b, 96, b, 96, 5]]) };
+    }
+  };
+  MR.cupForm = function (cup) { return FORMS[cup.shape || 'funnel'](cup.size || 3); };
   MR.cupBars = function (cup) {
     var x = cup.x * G, y = cup.y * G;
-    return [
-      bar(x - 66, y, x - 22, y + 44, 4), bar(x + 66, y, x + 22, y + 44, 4),
-      bar(x - 22, y + 44, x - 22, y + 92, 4), bar(x + 22, y + 44, x + 22, y + 92, 4),
-      bar(x - 34, y + 96, x + 34, y + 96, 5)
-    ];
+    return MR.cupForm(cup).walls.map(function (w) { return bar(x + w[0], y + w[1], x + w[2], y + w[3], w[4]); });
   };
   MR.inCup = function (cup, x, y) {
-    var cx = cup.x * G, cy = cup.y * G;
-    return y > cy + 50 && y < cy + 96 && x > cx - 22 && x < cx + 22;
+    var cx = cup.x * G, cy = cup.y * G, f = MR.cupForm(cup).in;
+    return y > cy + f[0] && y < cy + f[1] && x > cx - f[2] && x < cx + f[2];
   };
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
@@ -888,6 +956,7 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
     this.level = level = level || MR.levels[0];
     var start = MR.startOf(tower, level) || { x: 1, y: 1 };
     this.cup = MR.cupOf(tower, level);
+    this.page = MR.pageOf(level);
     this.tick = 0;
     this.distance = 0;
     this.ending = null;       // 'cup' | 'left' | 'stopped' | 'time'
@@ -897,6 +966,7 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
     this.holdTicks = 0;
     this.marble = { x: start.x * C.CELL, y: start.y * C.CELL, vx: 0, vy: 0, spin: 0 };
     this.touching = null;     // last surface touched this tick, for rolling
+    this.track = null; this.trackTick = -1000;   // the last piece of track it was on, and when
     this.stillX = this.marble.x; this.stillY = this.marble.y; this.stillTicks = 0;
     // Always in the same order, so it can't matter which piece was placed first.
     this.bodies = tower.pieces.filter(function (p) { return !MR.pieceTypes[p.type].fixture; }).sort(function (a, b) {
@@ -964,11 +1034,27 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
     }
   }
 
+  // A straight piece makes a smooth join with the track next to it: the marble rolls round
+  // the corner and keeps its speed, with no hop.
+  function join(world, body, nx, ny) {
+    var m = world.marble, from = world.track, next = world.tick - world.trackTick <= 2;
+    world.track = body; world.trackTick = world.tick;
+    if (!from || from === body || !next || !(from.type.joins || body.type.joins) || body.type.hoop) return false;
+    var vn = m.vx * nx + m.vy * ny, speed = Math.sqrt(m.vx * m.vx + m.vy * m.vy);
+    if (vn >= 0 || -vn > speed * 0.75) return false;
+    m.vx -= vn * nx; m.vy -= vn * ny;
+    var now = Math.sqrt(m.vx * m.vx + m.vy * m.vy);
+    m.vx *= speed / now; m.vy *= speed / now;
+    world.touching = { nx: nx, ny: ny };
+    return true;
+  }
+
   function respond(world) {
     var m = world.marble, body = hit.body, nx = hit.nx, ny = hit.ny;
     m.x += nx * (hit.depth + 1e-6); m.y += ny * (hit.depth + 1e-6);
     if (body.piece && world.tick - body.lastTouch > 1) world.emit('touch', body);
     body.lastTouch = world.tick;
+    if (body.type.track && join(world, body, nx, ny)) return;
     if (body.type.hit && body.type.hit(world, body, hit)) return;
 
     // The piece's own movement at the point of contact.
@@ -1116,14 +1202,14 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
     if (this.held) return;
     if (this.jammed) this.ending = 'stopped';
     else if (this.cup && MR.inCup(this.cup, m.x, m.y)) this.ending = 'cup';
-    else if (m.x < -R || m.x > C.WIDTH + R || m.y < -R || m.y > C.HEIGHT + R) this.ending = 'left';
+    else if (m.x < -R || m.x > this.page.w + R || m.y < -R || m.y > this.page.h + R) this.ending = 'left';
     else {
       var dx = m.x - this.stillX, dy = m.y - this.stillY;
       if (dx * dx + dy * dy > C.STILL_DISTANCE * C.STILL_DISTANCE) {
         this.stillX = m.x; this.stillY = m.y; this.stillTicks = 0;
       } else if (++this.stillTicks * C.DT >= C.STILL_TIME) this.ending = 'stopped';
     }
-    if (!this.ending && this.tick * C.DT >= C.MAX_TIME) this.ending = 'time';
+    if (!this.ending && this.tick * C.DT >= this.page.time) this.ending = 'time';
     if (this.ending) this.emit('end', null);
   };
 
@@ -1230,7 +1316,7 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
   function key(level, what) { return level.id === 'free' ? 'marble-run.' + what + '.v1' : 'marble-run.' + level.id + '.' + what + '.v1'; }
   // The sandbox has kept its first name, 'free'. Its page moved to a new name when it became empty: see oldPage.
   function towerKey(level) { return level.open ? 'marble-run.tower.v2' : key(level, 'tower'); }
-  var TESTS = 'marble-run.tests.v1', MUTE = 'marble-run.mute.v1', PLACE = 'marble-run.level.v1';
+  var TESTS = 'marble-run.tests.v1', MUTE = 'marble-run.mute.v1', PLACE = 'marble-run.level.v1', ACTION = 'marble-run.camera.v1';
 
   // The sandbox used to begin with a starter tower, a start and a cup. If the player built something
   // there, bring it over with its ball and cup. An untouched starter makes way for the empty page.
@@ -1255,16 +1341,16 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
   function whole(n, lo, hi) { return typeof n === 'number' && n === Math.round(n) && n >= lo && n <= hi; }
   function usable(t, level) { // ignore anything damaged instead of breaking the game
     if (!t || !Array.isArray(t.pieces)) return false;
-    var used = {}, ids = {};
+    var used = {}, ids = {}, page = MR.pageOf(level);
     return t.pieces.every(function (p) {
       var type = p && MR.pieceTypes.hasOwnProperty(p.type) && MR.pieceTypes[p.type];
-      if (!type || !whole(p.x, 0, C.COLS) || !whole(p.y, 0, C.ROWS) || !whole(p.id, 1, 1e9) || ids[p.id]) return false;
+      if (!type || !whole(p.x, 0, page.cols) || !whole(p.y, 0, page.rows) || !whole(p.id, 1, 1e9) || ids[p.id]) return false;
       ids[p.id] = true;
       used[p.type] = (used[p.type] || 0) + 1;
       if (used[p.type] > (level.supply[p.type] || 0)) return false;
       if (p.type === 'ramp') return MR.rampShapes.some(function (s) { return s.w === p.w && s.h === p.h; });
       if (p.type === 'spring') return MR.springAngles.indexOf(p.tilt) >= 0;
-      if (type.valid) return type.valid(p);
+      if (type.valid) return type.valid(p, page);
       return true;
     });
   }
@@ -1284,7 +1370,9 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
     loadTests: function () { var n = read(TESTS); return whole(n, 0, C.TESTS) ? n : C.TESTS; },
     saveTests: function (n) { write(TESTS, n); },
     loadMute: function () { return read(MUTE) === true; },
-    saveMute: function (on) { write(MUTE, on); }
+    saveMute: function (on) { write(MUTE, on); },
+    loadAction: function (usual) { var on = read(ACTION); return typeof on === 'boolean' ? on : usual; },   // the action camera
+    saveAction: function (on) { write(ACTION, on); }
   };
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
@@ -1405,11 +1493,13 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
 
   // Would this piece fit? A piece never clashes with itself (same id).
   B.fits = function (p) {
-    var type = MR.pieceTypes[p.type];
-    if (type.fixture && type.valid && !type.valid(p)) return false;
+    var type = MR.pieceTypes[p.type], page = MR.pageOf(this.level);
+    if (type.valid && type.fixture && !type.valid(p, page)) return false;
     return room(p).every(function (s) {
-      return s.ax >= 0 && s.bx >= 0 && s.ax <= C.WIDTH && s.bx <= C.WIDTH && s.ay >= 0 && s.by >= 0 && s.ay <= C.HEIGHT && s.by <= C.HEIGHT;
-    }) && !MR.fixtures(this.level).concat(this.tower.pieces).some(function (q) { return q.id !== p.id && clash(p, q); });
+      return s.ax >= 0 && s.bx >= 0 && s.ax <= page.w && s.bx <= page.w && s.ay >= 0 && s.by >= 0 && s.ay <= page.h && s.by <= page.h;
+    }) && !MR.fixtures(this.level).concat(this.tower.pieces).some(function (q) {
+      return q.id !== p.id && Math.abs(q.x - p.x) < 20 && Math.abs(q.y - p.y) < 20 && clash(p, q);   // nothing reaches 10 squares
+    });
   };
 
   // ---- Making changes ----
@@ -1488,12 +1578,17 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
     },
     // Ramps switch between long and short; curves step through their sizes. Other pieces: null.
     length: function (p) {
-      var sizes = MR.pieceTypes[p.type].sizes;
-      if (sizes) return { size: sizes[(sizes.indexOf(p.size) + 1) % sizes.length] };
+      var sizes = MR.pieceTypes[p.type].sizes, lengths = MR.pieceTypes[p.type].lengths;
+      if (sizes) return { size: sizes[(sizes.indexOf(p.size || sizes[0]) + 1) % sizes.length] };
+      if (lengths) return { w: lengths[(lengths.indexOf(p.w) + 1) % lengths.length] };
       return p.type === 'ramp' ? { w: p.w === 6 ? 3 : 6, h: p.w === 6 ? Math.min(p.h, 3) : p.h } : null;
     },
     // Drag one end of a ramp; the other end stays put.
     rampEnd: function (p, highEnd, x, y) {
+      if (p.type === 'straight') return MR.pieceTypes.straight.lengths.map(function (w) {   // here the "high" end is the left one
+        var ex = highEnd ? p.x + p.w - w : p.x + w;
+        return { far: Math.abs(ex * G - x), to: { x: highEnd ? ex : p.x, w: w }, endIsHigh: highEnd };
+      }).sort(function (a, b) { return a.far - b.far; });
       var d = p.flip ? -1 : 1, fx = highEnd ? p.x + d * p.w : p.x, fy = highEnd ? p.y + p.h : p.y, options = [];
       MR.rampShapes.forEach(function (s) {
         [1, -1].forEach(function (dir) {          // the moving end, to either side, above or below
@@ -1508,6 +1603,30 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
       });
       return options.sort(function (a, b) { return a.far - b.far; });
     }
+  };
+
+  // Where the track of a piece begins and ends, in squares. A straight piece clicks onto these.
+  MR.trackEnds = function (p) {
+    if (p.type === 'flipper') return [{ x: p.x, y: p.y }];
+    if (!track(p)) return [];
+    var bars = MR.pieceTypes[p.type].bars(p), last = MR.pieceTypes[p.type].hoop ? bars[0] : bars[bars.length - 1];
+    return [{ x: bars[0].ax / G, y: bars[0].ay / G }, { x: last.bx / G, y: last.by / G }].filter(function (e) {
+      return Math.abs(e.x - Math.round(e.x)) + Math.abs(e.y - Math.round(e.y)) < 1e-6;
+    }).map(function (e) { return { x: Math.round(e.x), y: Math.round(e.y) }; });
+  };
+  // A straight piece held at (x, y), not yet lined up with the squares: the nearest place where it joins other track.
+  B.magnet = function (p, x, y) {
+    var found = null, near = 0.9, self = this;
+    this.tower.pieces.forEach(function (q) {
+      if (q.id === p.id) return;
+      MR.trackEnds(q).forEach(function (e) {
+        [0, p.w].forEach(function (side) {
+          var far = Math.hypot(e.x - side - x, e.y - y), at = Object.assign({}, p, { x: e.x - side, y: e.y });
+          if (far < near && self.fits(at)) { near = far; found = { x: at.x, y: at.y }; }
+        });
+      });
+    });
+    return found;
   };
 
   // A fresh piece of each kind, as it comes out of the tray.
@@ -1535,6 +1654,8 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
       var all = ways(p);
       if (type === 'ramp') {
         all = all.concat(ways(Object.assign({}, p, { w: 3 })), ways(Object.assign({}, p, { flip: true })), ways(Object.assign({}, p, { w: 3, flip: true })));
+      } else if (type === 'straight') {
+        [3, 2, 1].forEach(function (w) { all.push(Object.assign({}, p, { w: w })); });
       } else if (type === 'curve') {
         [2, 3].forEach(function (s) { all.push(Object.assign({}, p, { size: s }), Object.assign({}, p, { size: s, flip: true })); });
       } else if (p.flip === false) all.push(Object.assign({}, p, { flip: true }));
@@ -1618,8 +1739,9 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
 
     // A pencil line along a path of { x, y } points. Paint it on a see-through sheet:
     // the grain is made by rubbing tiny specks back out.
-    pencil: function (ctx, path, seed) {
-      var rnd = noise(seed || 21), pts = even(path, 5), i, pass;
+    pencil: function (ctx, path, seed, bold) {   // bold: how much thicker than usual
+      bold = bold || 1;
+      var rnd = noise(seed || 21), pts = even(path, 5 * bold), i, pass;
       if (pts.length < 2) return;
       function drift() { // a slow, smooth sway either side of the true path, never more than 1.2 px
         var knots = [], k;
@@ -1632,7 +1754,7 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
       function stroke(from, to, sx, sy, width, dark) {
         ctx.beginPath();
         for (var n = from; n <= to; n++) ctx.lineTo(pts[n].x + sx(n), pts[n].y + sy(n));
-        ctx.lineWidth = width; ctx.strokeStyle = 'rgba(66,66,74,' + dark + ')'; ctx.stroke();
+        ctx.lineWidth = width * bold; ctx.strokeStyle = 'rgba(66,66,74,' + dark + ')'; ctx.stroke();
       }
       ctx.save(); ctx.lineCap = ctx.lineJoin = 'round';
       for (pass = 0; pass < 2; pass++) {
@@ -1646,7 +1768,7 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
       pts.forEach(function (p) {
         for (var n = 0; n < 7; n++) {
           ctx.globalAlpha = 0.35 + rnd() * 0.5; ctx.beginPath();
-          ctx.arc(p.x + (rnd() - 0.5) * 7, p.y + (rnd() - 0.5) * 7, 0.3 + rnd() * 0.5, 0, TAU); ctx.fill();
+          ctx.arc(p.x + (rnd() - 0.5) * 7 * bold, p.y + (rnd() - 0.5) * 7 * bold, (0.3 + rnd() * 0.5) * bold, 0, TAU); ctx.fill();
         }
       });
       ctx.restore();
@@ -1716,23 +1838,34 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
       ctx.restore();
     },
 
+    // A tile of paper. Its blotches carry on over the edges, so tiles meet without a seam.
     paper: function (ctx, w, h) {
       var rnd = noise(11), i;
       ctx.fillStyle = '#f9f4e6'; ctx.fillRect(0, 0, w, h);
       for (i = 0; i < 46; i++) {
-        var x = rnd() * w, y = rnd() * h, r = 60 + rnd() * 200, g = ctx.createRadialGradient(x, y, 0, x, y, r);
-        g.addColorStop(0, i % 2 ? 'rgba(255,255,250,0.35)' : 'rgba(222,203,160,0.10)');
-        g.addColorStop(1, 'rgba(240,230,200,0)');
-        ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
+        var x = rnd() * w, y = rnd() * h, r = 60 + rnd() * 200;
+        [-w, 0, w].forEach(function (dx) {
+          [-h, 0, h].forEach(function (dy) {
+            var X = x + dx, Y = y + dy, g;
+            if (X < -r || X > w + r || Y < -r || Y > h + r) return;
+            g = ctx.createRadialGradient(X, Y, 0, X, Y, r);
+            g.addColorStop(0, i % 2 ? 'rgba(255,255,250,0.35)' : 'rgba(222,203,160,0.10)');
+            g.addColorStop(1, 'rgba(240,230,200,0)');
+            ctx.fillStyle = g; ctx.fillRect(X - r, Y - r, r * 2, r * 2);
+          });
+        });
       }
       for (i = 0; i < 2600; i++) {
         ctx.fillStyle = i % 2 ? 'rgba(140,110,60,0.07)' : 'rgba(255,255,255,0.5)';
         ctx.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 2, 1);
       }
+    },
+    // The darker edge all round a page.
+    edges: function (ctx, w, h) {
       [[0, 0, 70, 0], [w, 0, w - 70, 0], [0, 0, 0, 60], [0, h, 0, h - 60]].forEach(function (e) {
         var g = ctx.createLinearGradient(e[0], e[1], e[2], e[3]);
         g.addColorStop(0, 'rgba(206,178,120,0.22)'); g.addColorStop(1, 'rgba(206,178,120,0)');
-        ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = g; ctx.fillRect(Math.min(e[0], e[2]), Math.min(e[1], e[3]), Math.abs(e[2] - e[0]) || w, Math.abs(e[3] - e[1]) || h);
       });
     }
   };
@@ -1790,7 +1923,7 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
     ramp: {
       behind: function (ctx, p) {
         var d = p.flip ? -1 : 1;
-        [0.16, 0.84].forEach(function (k, i) { // brackets on the wall behind
+        (p.w > 1 ? [0.16, 0.84] : [0.5]).forEach(function (k, i) { // brackets on the wall behind
           at(ctx, (p.x + d * p.w * k) * G, (p.y + p.h * k) * G, 0, function () {
             ctx.scale(d, 1);
             ink.shape(ctx, [[-14, 0], [9, 3], [9, 35], [-3, 35], [-3, 21]], COLOR.bracket, { seed: p.w + i, w: 2.2, pools: 2 });
@@ -1813,7 +1946,7 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
           ink.line(ctx, [[1, -4], [L - 4, -4]], { seed: seed + 3, w: 1, color: 'rgba(43,38,34,0.7)' });
           ink.line(ctx, [[14, -1], [L * 0.55, -1]], { seed: seed + 7, w: 1.6, color: 'rgba(255,255,240,0.55)' });
           ink.hatch(ctx, 5, 1, 7, 0, -5, 6, 6, seed);
-          ink.hatch(ctx, L - 38, 1, 6, 0, -5, 6, 6, seed + 2);
+          if (L > 60) ink.hatch(ctx, L - 38, 1, 6, 0, -5, 6, 6, seed + 2);
         });
       }
     },
@@ -1915,23 +2048,49 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
     }
   };
 
+  // A straight piece is a flat ramp of any length.
+  MR.art.straight = {
+    behind: function (ctx, p) { MR.art.ramp.behind(ctx, flat(p)); },
+    front: function (ctx, p) { MR.art.ramp.front(ctx, flat(p)); }
+  };
+  function flat(p) { return { x: p.x, y: p.y, w: p.w, h: 0, flip: false }; }
+
+  // Cups are drawn from the same numbers the marble bumps into (MR.cupForm). Each shape gives the
+  // left side of its outline from the rim down; the right side mirrors it.
+  var CUPS = {
+    funnel: function (f) {
+      var a = f.mouth, n = f.neck;
+      return { rim: 13, side: [[-a - 2, 6], [-n - 5, 48], [-n - 5, 86], [-n - 18, 92], [-n - 18, 101]], rings: [[47, n + 5], [86, n + 5]] };
+    },
+    mug: function (f) { return { rim: 9, side: [[-f.mouth - 3, 6], [-f.mouth, 62], [-f.mouth + 6, 71]], rings: [[14, f.mouth + 2]] }; },
+    goblet: function (f) {
+      var a = f.mouth;
+      return { rim: 11, side: [[-a - 3, 4], [-a * 0.93 - 4, 21], [-a * 0.62 - 3, 43], [-7, 54], [-5, 70], [-7, 84], [-29, 93], [-29, 101]], rings: [[10, a + 1]] };
+    },
+    bottle: function (f) {
+      var a = f.mouth, b = f.body;
+      return { rim: 7, side: [[-a - 4, 4], [-a - 4, 41], [-b - 4, 61], [-b - 4, 96], [-b, 101]], rings: [[12, a + 4], [40, a + 4]] };
+    }
+  };
   MR.art.cup = {
     behind: function (ctx, cup) {
-      var CX = cup.x * G, CY = cup.y * G;
-      ground(ctx, CX, CY + 101, 62, 2);
-      ink.shape(ctx, ink.oval(CX, CY - 1, 70, 13), '#edd092', { seed: 21, w: 2.8 });
-      ink.hatch(ctx, CX + 20, CY + 2, 7, -0.6, -4, 7, 5, 4);
+      var CX = cup.x * G, CY = cup.y * G, f = MR.cupForm(cup), look = CUPS[cup.shape || 'funnel'](f);
+      ground(ctx, CX, CY + f.low, Math.max(44, f.mouth * 0.94), 2);
+      if (cup.shape === 'mug') {                                // the handle
+        var h = f.walls.slice(-3), pts = [[h[0][0], h[0][1]]].concat(h.map(function (w) { return [w[2], w[3]]; })).map(function (q) { return [CX + q[0], CY + q[1]]; });
+        ink.line(ctx, pts, { seed: 12, w: 11 }); ink.line(ctx, pts, { seed: 12, w: 5.5, color: COLOR.cup });
+      }
+      ink.shape(ctx, ink.oval(CX, CY - 1, f.mouth + 4, look.rim), '#edd092', { seed: 21, w: 2.8 });
+      ink.hatch(ctx, CX + f.mouth * 0.3, CY + 2, 7, -0.6, -4, 7, f.mouth > 40 ? 5 : 3, 4);
     },
     front: function (ctx, cup) {
-      var CX = cup.x * G, CY = cup.y * G;
-      var rim = ink.oval(CX, CY - 1, 70, 13, Math.PI, 0).map(function (q) { return [q[0], q[1]]; });
-      var lower = rim.concat([[CX + 68, CY + 6], [CX + 27, CY + 48], [CX + 27, CY + 86], [CX + 40, CY + 92], [CX + 40, CY + 101],
-        [CX - 40, CY + 101], [CX - 40, CY + 92], [CX - 27, CY + 86], [CX - 27, CY + 48], [CX - 68, CY + 6]]);
-      ink.shape(ctx, lower, COLOR.cup, { seed: 23, w: 3.2, pools: 8 });
-      ink.line(ctx, ink.oval(CX, CY + 47, 27, 5, Math.PI, 0), { seed: 5, w: 1.8 });
-      ink.line(ctx, ink.oval(CX, CY + 86, 27, 5, Math.PI, 0), { seed: 6, w: 1.8 });
-      ink.hatch(ctx, CX + 52, CY + 18, -7, 7, -13, 3, 5, 8);
-      ink.hatch(ctx, CX + 24, CY + 56, 0, 6, -12, 2, 5, 9);
+      var CX = cup.x * G, CY = cup.y * G, f = MR.cupForm(cup), look = CUPS[cup.shape || 'funnel'](f), a = f.mouth;
+      var right = look.side.map(function (q) { return [CX - q[0], CY + q[1]]; }), left = look.side.map(function (q) { return [CX + q[0], CY + q[1]]; }).reverse();
+      var rim = ink.oval(CX, CY - 1, a + 4, look.rim, Math.PI, 0);
+      ink.shape(ctx, rim.concat(right, left), COLOR.cup, { seed: 23, w: 3.2, pools: 8 });
+      look.rings.forEach(function (r, i) { ink.line(ctx, ink.oval(CX, CY + r[0], r[1], 5, Math.PI, 0), { seed: 5 + i, w: 1.8 }); });
+      if (!cup.shape || cup.shape === 'funnel') ink.hatch(ctx, CX + a * 0.79, CY + 18, -7, 7, -13, 3, a > 40 ? 5 : 3, 8);
+      ink.hatch(ctx, CX + (f.neck || f.body || a) - (f.neck ? -2 : 4), CY + (cup.shape === 'bottle' ? 68 : f.neck ? 56 : 18), 0, 6, -12, 2, cup.shape === 'goblet' ? 3 : 5, 9);
     }
   };
   // Where the marble starts: a small open chute.
@@ -1940,12 +2099,12 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
       var x = start.x * G, y = start.y * G;
       ink.shape(ctx, [[x - 20, y - 26], [x + 20, y - 26], [x + 20, y + 14], [x - 20, y + 14]], '#efe3c6', { seed: 31, w: 1.8, pools: 3 });
     },
-    front: function (ctx, start, unnamed) {
+    front: function (ctx, start, o) {          // o: { page } to keep the word on the page, or { unnamed }
       var x = start.x * G, y = start.y * G;
       ink.shape(ctx, [[x - 25, y - 28], [x - 17, y - 28], [x - 15, y + 15], [x - 21, y + 15]], '#c9ad7a', { seed: 32, w: 2.4, pools: 2 });
       ink.shape(ctx, [[x + 25, y - 28], [x + 17, y - 28], [x + 15, y + 15], [x + 21, y + 15]], '#c9ad7a', { seed: 33, w: 2.4, pools: 2 });
-      var edge = start.x > C.COLS - 3;      // no room beside it, so the word goes underneath
-      if (!unnamed) ink.text(ctx, 'start', edge ? x - 4 : x + 58, edge ? y + 30 : y - 8, 21, 'rgba(43,38,34,0.75)');
+      var edge = o && o.page && start.x > o.page.cols - 3;      // no room beside it, so the word goes underneath
+      if (!o || !o.unnamed) ink.text(ctx, 'start', edge ? x - 4 : x + 58, edge ? y + 30 : y - 8, 21, 'rgba(43,38,34,0.75)');
     }
   };
 
@@ -2261,77 +2420,110 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
   'use strict';
   var MR = root.MR, C = MR.config, G = C.CELL, ink = MR.ink, TAU = Math.PI * 2;
 
+  // Only what is in the window is ever painted, so a big page costs no more than a small one.
+  var FRESH_MS = 7;       // time allowed per frame for sharpening pictures while the view is moving
   function sheet() { return document.createElement('canvas'); }
   function Scene(canvas) {
     this.canvas = canvas; this.ctx = canvas.getContext('2d');
-    this.page = sheet(); this.back = sheet(); this.front = sheet(); this.line = sheet();
-    this.scale = 0; this.layerScale = 1; this.dirty = true; this.skip = null;
+    this.tile = sheet();              // one window's worth of paper, repeated across the page
+    this.back = sheet(); this.front = sheet(); this.line = sheet();
+    this.scale = 0; this.dirty = true; this.skip = null; this.painted = '';
     this.time = 0; this.live = {};    // per-piece animation: spin, recoil and so on
     this.still = {};                  // ready-made pictures of pieces that are at rest
     this.trail = []; this.pops = []; this.sparks = [];
     this.last = [];                   // everywhere the most recent marble went...
     this.lineDirty = false;           // ...and whether its pencil line needs sketching again
+    this.lastHit = null;              // how far along that was, and where, when it last met something
+    this.lineView = null; this.restless = 0;
   }
 
   Scene.prototype.resize = function (scale) {
     if (scale === this.scale) return;
     this.scale = scale;
-    this.layerScale = Math.min(3, scale * C.FOLLOW_ZOOM);   // sharp enough for the close-up camera
-    this.canvas.width = Math.round(C.WIDTH * scale); this.canvas.height = Math.round(C.HEIGHT * scale);
-    var self = this;
-    [this.page, this.back, this.front].forEach(function (c) {
-      c.width = Math.round(C.WIDTH * self.layerScale); c.height = Math.round(C.HEIGHT * self.layerScale);
-    });
-    this.line.width = this.canvas.width; this.line.height = this.canvas.height;   // only seen from the usual distance
-    this.still = {};
-    this.paintPage();
+    var W = Math.round(C.WIDTH * scale), H = Math.round(C.HEIGHT * scale), t = Math.min(2, Math.max(1, scale));
+    [this.canvas, this.back, this.front, this.line].forEach(function (c) { c.width = W; c.height = H; });
+    this.tile.width = C.WIDTH * t; this.tile.height = C.HEIGHT * t;
+    var b = this.tile.getContext('2d'); b.setTransform(t, 0, 0, t, 0, 0); ink.paper(b, C.WIDTH, C.HEIGHT);
     this.dirty = this.lineDirty = true;
   };
   Scene.prototype.towerChanged = function () { this.dirty = true; };
+  // Forget every picture, for when the lettering has loaded.
+  Scene.prototype.repaint = function () { this.still = {}; this.dirty = true; };
 
-  // Drawing a piece takes a while, so one that isn't moving is drawn once and reused.
-  Scene.prototype.stamp = function (p, layer, v) {
-    var key = p.id + layer, look = JSON.stringify(p) + v.shots + '/' + v.angle.toFixed(3), s = this.layerScale, q = this.still[key];
-    if (!q || q.look !== look) {
-      var b = MR.pieceBox(p), m = 46, c = q ? q.sheet : sheet();
-      q = this.still[key] = { look: look, sheet: c, x: b.x0 - m, y: b.y0 - m, w: b.x1 - b.x0 + m * 2, h: b.y1 - b.y0 + m * 2 };
+  // Drawing a piece takes a while, so one that isn't moving is drawn once and reused. Its picture is
+  // remade when the piece changes, and when the zoom calls for a sharper or smaller one.
+  Scene.prototype.stamp = function (ctx, p, layer, v) {
+    var key = p.id + p.type + layer, look = JSON.stringify(p) + (v ? v.shots + '/' + v.angle.toFixed(3) : ''), q = this.still[key], s = this.sharp;
+    if (q && q.look === look && !touches(q, this.sight)) { q.used = this.time; return; }
+    if (!q || q.look !== look || (q.s !== s && (this.moving ? performance.now() < this.freshUntil : true))) {
+      var e = this.edgesOf(p, layer, v), c = q ? q.sheet : sheet();
+      q = this.still[key] = { id: p.id, look: look, sheet: c, s: s, x: p.x * G + e.x, y: p.y * G + e.y, w: e.w, h: e.h };
       c.width = Math.ceil(q.w * s); c.height = Math.ceil(q.h * s);
       var x = c.getContext('2d'); x.setTransform(s, 0, 0, s, -q.x * s, -q.y * s);
-      MR.art[p.type][layer](x, p, v);
+      if (p.type === 'ball') MR.art.ball[layer](x, p, { page: this.page }); else MR.art[p.type][layer](x, p, v);
     }
-    this.ctx.drawImage(q.sheet, q.x, q.y, q.sheet.width / s, q.sheet.height / s);
+    q.used = this.time;
+    if (!touches(q, this.sight)) return;
+    ctx.drawImage(q.sheet, q.x, q.y, q.sheet.width / q.s, q.sheet.height / q.s);
+  };
+  // How far the drawing of a piece reaches, measured from its own spot: found by drawing it small and
+  // looking for ink. Pictures are trimmed to this, as painting blank borders is slow.
+  Scene.prototype.edgesOf = function (p, layer, v) {
+    var known = this.edges || (this.edges = {}), b = MR.pieceBox(p), m = p.type === 'ball' ? 92 : 60, k = 0.25;
+    if (p.type === 'ball') return { x: b.x0 - m - p.x * G, y: b.y0 - m - p.y * G, w: b.x1 - b.x0 + m * 2, h: b.y1 - b.y0 + m * 2 };
+    var key = layer + JSON.stringify(Object.assign({}, p, { id: 0, x: 0, y: 0 }));
+    if (known[key]) return known[key];
+    var w = Math.ceil((b.x1 - b.x0 + m * 2) * k), h = Math.ceil((b.y1 - b.y0 + m * 2) * k), c = sheet(), x, d, i, j;
+    c.width = w; c.height = h; x = c.getContext('2d', { willReadFrequently: true });
+    x.setTransform(k, 0, 0, k, -(b.x0 - m) * k, -(b.y0 - m) * k);
+    MR.art[p.type][layer](x, p, v);
+    d = x.getImageData(0, 0, w, h).data;
+    var x0 = w, y0 = h, x1 = 0, y1 = 0;
+    for (j = 0; j < h; j++) for (i = 0; i < w; i++) if (d[(j * w + i) * 4 + 3] > 1) {
+      x0 = Math.min(x0, i); x1 = Math.max(x1, i + 1); y0 = Math.min(y0, j); y1 = Math.max(y1, j + 1);
+    }
+    if (x1 <= x0) { x0 = y0 = 0; x1 = y1 = 1; }
+    var pad = 6;
+    return (known[key] = { x: b.x0 - m + x0 / k - pad - p.x * G, y: b.y0 - m + y0 / k - pad - p.y * G, w: (x1 - x0) / k + pad * 2, h: (y1 - y0) / k + pad * 2 });
+  };
+  // Drop pictures of pieces that are gone, or that have been out of sight for a while.
+  Scene.prototype.tidy = function (pieces) {
+    var here = { 0: true }, k, q;
+    pieces.forEach(function (p) { here[p.id] = true; });
+    for (k in this.still) { q = this.still[k]; if (!here[q.id] || this.time - q.used > 8) delete this.still[k]; }
+    this.tidied = this.time;
   };
 
-  // The empty page is painted once.
-  Scene.prototype.paintPage = function () {
-    var b = this.page.getContext('2d'), s = this.layerScale, i;
-    b.setTransform(s, 0, 0, s, 0, 0);
-    ink.paper(b, C.WIDTH, C.HEIGHT);
-    b.strokeStyle = 'rgba(110,92,60,0.13)'; b.lineWidth = 1; b.beginPath();
-    for (i = 1; i < C.COLS; i++) { b.moveTo(i * G, 0); b.lineTo(i * G, C.HEIGHT); }
-    for (i = 1; i < C.ROWS; i++) { b.moveTo(0, i * G); b.lineTo(C.WIDTH, i * G); }
-    b.stroke();
+  // The paper, its squares and the darker edge of the page.
+  Scene.prototype.drawPaper = function (ctx, v) {
+    var g = this.page, i, j, W = C.WIDTH, H = C.HEIGHT;
+    for (i = Math.floor(v.x0 / W); i * W < v.x1; i++) for (j = Math.floor(v.y0 / H); j * H < v.y1; j++) {
+      if (i < 0 || j < 0 || i * W >= g.w || j * H >= g.h) continue;
+      var w = Math.min(W, g.w - i * W), h = Math.min(H, g.h - j * H), t = this.tile.width / W;
+      ctx.drawImage(this.tile, 0, 0, w * t, h * t, i * W, j * H, w + 0.5, h + 0.5);
+    }
+    ctx.strokeStyle = 'rgba(110,92,60,0.13)'; ctx.lineWidth = Math.min(2, Math.max(1, 0.7 / v.zoom)); ctx.beginPath();
+    for (i = Math.max(1, Math.ceil(v.x0 / G)); i < g.cols && i * G < v.x1; i++) { ctx.moveTo(i * G, v.y0); ctx.lineTo(i * G, v.y1); }
+    for (i = Math.max(1, Math.ceil(v.y0 / G)); i < g.rows && i * G < v.y1; i++) { ctx.moveTo(v.x0, i * G); ctx.lineTo(v.x1, i * G); }
+    ctx.stroke();
+    ink.edges(ctx, g.w, g.h);
   };
-  // Parts that don't move during a run are repainted only when the tower changes.
-  Scene.prototype.paintStill = function (tower, skip, level) {
-    var s = this.layerScale, b = this.back.getContext('2d'), f = this.front.getContext('2d');
-    b.setTransform(1, 0, 0, 1, 0, 0); b.drawImage(this.page, 0, 0);
-    b.setTransform(s, 0, 0, s, 0, 0); f.setTransform(s, 0, 0, s, 0, 0);
-    f.clearRect(0, 0, C.WIDTH, C.HEIGHT);
-    MR.fixtures(level).concat(tower.pieces).forEach(function (p) {
-      var art = MR.art[p.type];
-      if (p.id === skip) return;
-      if (art.behind) art.behind(b, p);
-      if (art.front) art.front(f, p);
-    });
-    this.dirty = false; this.skip = skip;
+  // The parts that don't move during a run: under the marble, and over it.
+  Scene.prototype.drawStill = function (ctx, layer, v, pieces, skip) {
+    var self = this;
+    if (layer === 'behind') this.drawPaper(ctx, v);
+    pieces.forEach(function (p) { if (p.id !== skip && MR.art[p.type][layer] && inSight(p, v)) self.stamp(ctx, p, layer); });
   };
+  function touches(q, v) { return q.x < v.x1 && q.x + q.w > v.x0 && q.y < v.y1 && q.y + q.h > v.y0; }
+  function inSight(p, v) { // the biggest pieces reach about 8 squares
+    return p.x * G > v.x0 - 400 && p.x * G < v.x1 + 400 && p.y * G > v.y0 - 400 && p.y * G < v.y1 + 400;
+  }
 
   Scene.prototype.piece = function (id) {
     return this.live[id] || (this.live[id] = { angle: 0, rate: 0, kick: 0 });
   };
   Scene.prototype.clearEffects = function () { this.trail = []; this.pops = []; this.sparks = []; };
-  Scene.prototype.startRun = function () { this.clearEffects(); this.last = []; this.lineDirty = true; };
+  Scene.prototype.startRun = function () { this.clearEffects(); this.last = []; this.lastHit = null; this.lineDirty = true; };
 
   // Called after every movement step so nothing is missed on a slow screen.
   Scene.prototype.watch = function (run, news) {
@@ -2346,6 +2538,7 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
       this.last.push(hidden ? null : { x: m.x, y: m.y }); this.lineDirty = true;
     }
     run.world.events.forEach(function (e) {
+      if (e.kind !== 'end') self.lastHit = { n: self.last.length, x: e.x, y: e.y };
       if (e.kind === 'knock') self.piece(e.piece.id).rate = (e.piece.flip ? -1 : 1) * 24;
       if (e.kind === 'launch') self.piece(e.piece.id).kick = 1;
       if (e.kind === 'launch' && e.piece.type === 'cannon') self.smoke(e.piece);
@@ -2370,37 +2563,48 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
   Scene.prototype.draw = function (view) {
     var ctx = this.ctx, s = this.scale, dt = view.seconds, self = this, run = view.run, cam = view.camera;
     this.time += dt;
-    var skip = view.skip || null;
-    if (this.dirty) { // forget pictures of pieces that are gone
-      var here = {}; view.tower.pieces.forEach(function (p) { here[p.id + 'live'] = here[p.id + 'over'] = true; });
-      for (var k in this.still) if (!here[k]) delete this.still[k];
+    this.page = cam.page;
+    var skip = view.skip || null, z = s * cam.zoom, hw = C.WIDTH / 2 / cam.zoom, hh = C.HEIGHT / 2 / cam.zoom;
+    var sight = { x0: cam.x - hw, y0: cam.y - hh, x1: cam.x + hw, y1: cam.y + hh, zoom: cam.zoom };
+    this.zoom = cam.zoom; this.sight = sight;
+    this.sharp = [0.4, 0.6, 0.85, 1.25, 1.8, 2.5].filter(function (k) { return k >= z * 0.98; })[0] || 3.2;
+    var here = [cam.x, cam.y, cam.zoom, s].join();
+    this.restless = here === this.lastHere ? this.restless + dt : 0; this.lastHere = here;
+    this.moving = this.restless < 0.12; this.freshUntil = performance.now() + FRESH_MS;
+    var pieces = MR.fixtures(view.level).concat(view.tower.pieces);
+    if (this.dirty || this.time - this.tidied > 3) this.tidy(pieces);
+    function aim(c) { c.setTransform(z, 0, 0, z, c.canvas.width / 2 - cam.x * z, c.canvas.height / 2 - cam.y * z); }
+    function plain(c) { c.setTransform(1, 0, 0, 1, 0, 0); }
+    if (!this.moving && (this.dirty || skip !== this.skip || this.painted !== here)) {   // the view is still: paint it once and keep it
+      var b = this.back.getContext('2d'), f = this.front.getContext('2d');
+      aim(b); this.drawStill(b, 'behind', sight, pieces, skip);
+      plain(f); f.clearRect(0, 0, f.canvas.width, f.canvas.height); aim(f); this.drawStill(f, 'front', sight, pieces, skip);
+      this.dirty = false; this.skip = skip; this.painted = here;
     }
-    if (this.dirty || skip !== this.skip) this.paintStill(view.tower, skip, view.level);
-    var z = s * cam.zoom;
-    ctx.setTransform(z, 0, 0, z, this.canvas.width / 2 - cam.x * z, this.canvas.height / 2 - cam.y * z);
-    ctx.drawImage(this.back, 0, 0, C.WIDTH, C.HEIGHT);
+    var kept = this.painted === here && !this.dirty && skip === this.skip;
+    if (kept) { plain(ctx); ctx.drawImage(this.back, 0, 0); aim(ctx); } else { aim(ctx); this.drawStill(ctx, 'behind', sight, pieces, skip); }
 
-    if (view.mode !== 'running') this.drawLast();
+    if (view.mode !== 'running') this.drawLast(cam);
     if (view.spot) this.drawSpot(view.spot);
     view.paths.forEach(function (p) { self.drawPath(p); });
     if (view.mode === 'running') this.drawTrail();
 
     var bodies = {};
     if (run) run.world.bodies.forEach(function (b) { if (b.piece) bodies[b.piece.id] = b; });
-    var running = view.mode === 'running', reach = 230 + 640 / cam.zoom;   // pieces out of the camera's sight are skipped
+    var running = view.mode === 'running';
     function drawLayer(p, layer) {
       var art = MR.art[p.type], b = bodies[p.id], v = self.piece(p.id);
       if (layer === 'live') { v.angle += v.rate * dt; v.rate *= Math.exp(-dt * 1.1); v.kick = Math.max(0, v.kick - dt * 2.6); if (Math.abs(v.rate) < 0.1) v.rate = 0; }
-      if (!art[layer] || p.id === skip || Math.abs(p.x * G - cam.x) > reach || Math.abs(p.y * G - cam.y) > reach) return;
+      if (!art[layer] || p.id === skip || !inSight(p, sight)) return;
       var loaded = !!(run && b && run.world.held === b), look = { angle: v.angle, rate: v.rate, kick: v.kick, time: self.time,
         shots: b ? b.shots : MR.pieceTypes[p.type].launches, swing: b ? b.swing : 0, loaded: loaded, marble: view.marble,
         reach: b && b.reach, seat: b && b.seat, leaving: b && b.leaving, tick: run ? run.world.tick : 0 };
       var turning = p.type === 'ferris' ? look.tick : p.type === 'fan' && running;
       if (!running && p.type === 'fan') look.time = 0;
       if (turning || loaded || look.swing || look.kick || look.rate) art[layer](ctx, p, look);
-      else self.stamp(p, layer, look);
+      else self.stamp(ctx, p, layer, look);
     }
-    view.tower.pieces.forEach(function (p) { if (MR.art[p.type].air && p.id !== skip) MR.art[p.type].air(ctx, p, running ? self.time : 0); });
+    view.tower.pieces.forEach(function (p) { if (MR.art[p.type].air && p.id !== skip && inSight(p, sight)) MR.art[p.type].air(ctx, p, running ? self.time : 0); });
     var held = run && run.world.held && run.world.held.piece.type === 'cannon';
     var inBarrel = run && run.world.bodies.some(function (b) { return b.ignore && b.piece.type === 'cannon'; });
     // While it leaves the barrel the marble is drawn first, so the cannon covers it.
@@ -2408,7 +2612,7 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
     view.tower.pieces.forEach(function (p) { drawLayer(p, 'live'); });
     if (!held && !inBarrel && !view.noMarble) MR.drawMarble(ctx, view.marble.x, view.marble.y, view.marble.roll);
     view.tower.pieces.forEach(function (p) { drawLayer(p, 'over'); });
-    ctx.drawImage(this.front, 0, 0, C.WIDTH, C.HEIGHT);
+    if (kept) { plain(ctx); ctx.drawImage(this.front, 0, 0); aim(ctx); } else this.drawStill(ctx, 'front', sight, pieces, skip);
 
     if (view.selected) this.drawFrame(view.selected, 'rgba(22,131,230,0.85)');
     if (view.ghost) this.drawGhost(view.ghost);
@@ -2416,26 +2620,44 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
     this.drawSparks(dt); this.drawPops(dt);
   };
 
-  // A pencil line showing where the last marble went, and a small cross where it ended.
-  // It is sketched once on its own sheet, not every frame.
-  Scene.prototype.drawLast = function () {
-    if (this.lineDirty) this.paintLast();
-    if (this.last.length) this.ctx.drawImage(this.line, 0, 0, C.WIDTH, C.HEIGHT);
+  // A pencil line showing where the last marble went, and a small cross where it ended. It is
+  // sketched on its own sheet for the part of the page in the window, and again once the view has moved.
+  Scene.prototype.drawLast = function (cam) {
+    if (!this.last.length) return;
+    var g = cam.goal, v = this.lineView, want = [g.x, g.y, g.zoom].join();
+    if (this.lineDirty || (v.key !== want && !this.moving)) {
+      v = this.lineView = { key: want, x: g.x - C.WIDTH / 2 / g.zoom, y: g.y - C.HEIGHT / 2 / g.zoom, zoom: g.zoom };
+      this.paintLast(v);
+    }
+    this.ctx.drawImage(this.line, v.x, v.y, C.WIDTH / v.zoom, C.HEIGHT / v.zoom);
   };
-  Scene.prototype.paintLast = function () {
-    var s = this.scale, b = this.line.getContext('2d'), end = this.last[this.last.length - 1], parts = [[]];
-    b.setTransform(s, 0, 0, s, 0, 0); b.clearRect(0, 0, C.WIDTH, C.HEIGHT);
+  Scene.prototype.paintLast = function (v) {
+    var s = this.scale * v.zoom, b = this.line.getContext('2d'), end = this.last[this.last.length - 1], parts = [[]];
+    var bold = Math.min(2.2, Math.max(1, 0.9 / v.zoom)), u = Math.max(1, 1 / v.zoom);   // still easy to see on a whole big page
+    b.setTransform(1, 0, 0, 1, 0, 0); b.clearRect(0, 0, this.line.width, this.line.height);
+    b.setTransform(s, 0, 0, s, -v.x * s, -v.y * s);
     this.lineDirty = false;
     this.last.forEach(function (p) { if (p) parts[parts.length - 1].push(p); else parts.push([]); });
-    parts.forEach(function (path, i) { ink.pencil(b, path, 21 + i); });
+    parts.forEach(function (path, i) { ink.pencil(b, path, 21 + i, bold); });
     if (!end) return;
-    ink.pencil(b, [{ x: end.x - 7, y: end.y - 6 }, { x: end.x + 6, y: end.y + 7 }], 5);
-    ink.pencil(b, [{ x: end.x + 7, y: end.y - 7 }, { x: end.x - 6, y: end.y + 6 }], 6);
+    ink.pencil(b, [{ x: end.x - 7 * u, y: end.y - 6 * u }, { x: end.x + 6 * u, y: end.y + 7 * u }], 5, bold);
+    ink.pencil(b, [{ x: end.x + 7 * u, y: end.y - 7 * u }, { x: end.x - 6 * u, y: end.y + 6 * u }], 6, bold);
+  };
+  // Everywhere the last marble went, as a box, for the camera. A long empty fall at the end is left
+  // out after a little way: it would only push the view so far out that the build is hard to see.
+  Scene.prototype.lastBox = function () {
+    var b = null, first = this.last[0], from = this.lastHit || (first && { n: 0, x: first.x, y: first.y });
+    this.last.forEach(function (p, i) {
+      if (!p || (from && i >= from.n && Math.hypot(p.x - from.x, p.y - from.y) > 260)) return;
+      b = b || { x0: p.x, y0: p.y, x1: p.x, y1: p.y };
+      b.x0 = Math.min(b.x0, p.x); b.x1 = Math.max(b.x1, p.x); b.y0 = Math.min(b.y0, p.y); b.y1 = Math.max(b.y1, p.y);
+    });
+    return b;
   };
 
   Scene.prototype.drawSpot = function (q) { // where a click would start a new piece
-    var ctx = this.ctx, x = q.x * G, y = q.y * G, r = q.open ? 10 : 7;
-    ctx.strokeStyle = q.open ? MR.colors.marble : 'rgba(43,38,34,0.45)'; ctx.lineWidth = q.open ? 3 : 2; ctx.lineCap = 'round';
+    var ctx = this.ctx, u = 1 / this.zoom, x = q.x * G, y = q.y * G, r = (q.open ? 10 : 7) * u;
+    ctx.strokeStyle = q.open ? MR.colors.marble : 'rgba(43,38,34,0.45)'; ctx.lineWidth = (q.open ? 3 : 2) * u; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(x - r, y); ctx.lineTo(x + r, y); ctx.moveTo(x, y - r); ctx.lineTo(x, y + r); ctx.stroke();
   };
 
@@ -2453,8 +2675,8 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
     return b;
   };
   Scene.prototype.drawFrame = function (p, color) {
-    var b = MR.pieceBox(p), ctx = this.ctx, m = 9;
-    ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = 2.5; ctx.lineCap = 'round'; ctx.setLineDash([9, 8]);
+    var b = MR.pieceBox(p), ctx = this.ctx, u = 1 / this.zoom, m = 9;
+    ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = 2.5 * u; ctx.lineCap = 'round'; ctx.setLineDash([9 * u, 8 * u]);
     ctx.beginPath(); ctx.rect(b.x0 - m, b.y0 - m, b.x1 - b.x0 + m * 2, b.y1 - b.y0 + m * 2); ctx.stroke(); ctx.restore();
   };
   Scene.prototype.drawGhost = function (g) {
@@ -2463,16 +2685,17 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
     this.drawFrame(g.piece, g.ok ? 'rgba(63,143,98,0.95)' : 'rgba(200,67,47,0.95)');
     if (!g.ok) {
       var b = MR.pieceBox(g.piece);
-      ink.text(ctx, 'no room', Math.max(50, Math.min(C.WIDTH - 50, (b.x0 + b.x1) / 2)), Math.max(16, b.y0 - 24), 24, '#c8432f', { halo: '#fbf7ea' });
+      var u = 1 / this.zoom, v = this.sight;
+      ink.text(ctx, 'no room', Math.max(v.x0 + 50 * u, Math.min(v.x1 - 50 * u, (b.x0 + b.x1) / 2)), Math.max(v.y0 + 16 * u, b.y0 - 24 * u), 24 * u, '#c8432f', { halo: '#fbf7ea' });
     }
   };
 
   Scene.prototype.drawPath = function (pts) {
-    var ctx = this.ctx;
+    var ctx = this.ctx, dot = 2.3 * Math.max(1, 0.7 / this.zoom);
     ctx.fillStyle = 'rgba(43,38,34,0.55)';
     pts.forEach(function (p, i) {
       if (i === pts.length - 1) return;
-      ctx.beginPath(); ctx.arc(p.x, p.y, 2.3, 0, TAU); ctx.fill();
+      ctx.beginPath(); ctx.arc(p.x, p.y, dot, 0, TAU); ctx.fill();
     });
     var e = pts[pts.length - 1];
     ctx.strokeStyle = 'rgba(22,131,230,0.8)'; ctx.lineWidth = 2; ctx.setLineDash([4, 4]);
@@ -2480,18 +2703,18 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
   };
 
   Scene.prototype.drawHandle = function (a) {   // the yellow dots
-    var ctx = this.ctx;
+    var ctx = this.ctx, u = 1 / this.zoom;    // the same size on screen however far out you are
     if (a.fromX !== undefined) {
-      ctx.strokeStyle = 'rgba(43,38,34,0.7)'; ctx.lineWidth = 2; ctx.setLineDash([2, 6]); ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(43,38,34,0.7)'; ctx.lineWidth = 2 * u; ctx.setLineDash([2 * u, 6 * u]); ctx.lineCap = 'round';
       ctx.beginPath(); ctx.moveTo(a.fromX, a.fromY); ctx.lineTo(a.x, a.y); ctx.stroke(); ctx.setLineDash([]);
     }
-    ctx.beginPath(); ctx.arc(a.x, a.y, a.active ? 12 : 10, 0, TAU);
+    ctx.beginPath(); ctx.arc(a.x, a.y, (a.active ? 12 : 10) * u, 0, TAU);
     ctx.fillStyle = a.active ? '#ffd45e' : '#f3bd45'; ctx.fill();
-    ctx.strokeStyle = ink.LINE; ctx.lineWidth = 2.6; ctx.stroke();
+    ctx.strokeStyle = ink.LINE; ctx.lineWidth = 2.6 * u; ctx.stroke();
     if (a.label) {
       var left = a.x >= a.fromX;   // keep the label off the dotted path
-      if (a.x < 130) left = false;
-      ink.text(ctx, a.label, a.x + (left ? -14 : 14), Math.max(16, a.y - 19), 22, ink.LINE, { align: left ? 'right' : 'left', halo: 'rgba(249,244,230,0.9)' });
+      if (a.x < this.sight.x0 + 130 * u) left = false;
+      ink.text(ctx, a.label, a.x + (left ? -14 : 14) * u, Math.max(this.sight.y0 + 16 * u, a.y - 19 * u), 22 * u, ink.LINE, { align: left ? 'right' : 'left', halo: 'rgba(249,244,230,0.9)' });
     }
   };
 
@@ -2544,12 +2767,12 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
   };
 
   Scene.prototype.drawPops = function (dt) {
-    var ctx = this.ctx;
+    var ctx = this.ctx, v = this.sight, u = Math.max(1, 0.8 / this.zoom);   // readable on a whole big page too
     this.pops = this.pops.filter(function (p) { return (p.age += dt) < 1.2; });
     this.pops.forEach(function (p) {
       var grow = Math.min(1, p.age * 9), size = (p.big ? 46 : 31) * (grow < 1 ? 0.5 + grow * 0.7 : 1 + Math.max(0, 0.2 - (p.age - 0.11) * 2));
       ctx.save(); ctx.globalAlpha = Math.min(1, (1.2 - p.age) * 3);
-      ctx.translate(Math.max(50, Math.min(C.WIDTH - 50, p.x)), Math.max(28, p.y - p.age * 34)); ctx.rotate(-0.07);
+      ctx.translate(Math.max(v.x0 + 50 * u, Math.min(v.x1 - 50 * u, p.x)), Math.max(v.y0 + 28 * u, p.y - p.age * 34 * u)); ctx.scale(u, u); ctx.rotate(-0.07);
       ink.text(ctx, p.text, 0, 0, size, p.big ? '#c8432f' : ink.LINE, { halo: '#fbf7ea' });
       ctx.restore();
     });
@@ -2569,19 +2792,19 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
     MR.drawMarble(x, a.x * G, a.y * G, 0);
     level.opening.forEach(function (p) { if (MR.art[p.type].front) MR.art[p.type].front(x, p); });
     level.opening.forEach(function (p) { if (MR.art[p.type].over) MR.art[p.type].over(x, p, { shots: C.LAUNCHES, time: 0, hidePips: true }); });
-    MR.art.ball.front(x, a, true); MR.art.cup.front(x, b);
+    MR.art.ball.front(x, a, { unnamed: true }); MR.art.cup.front(x, b);
   };
 
   // A small picture of a piece for a tray or menu button.
   MR.pieceIcon = function (type, w, h) {
     var c = sheet(), x = c.getContext('2d'), k = 2, p = MR.freshPiece(type, 0, 0);
-    var fit = { ball: [0.9, 0, 6], cup: [0.36, 0, -45], ramp: [0.42, -60, -10], pinwheel: [0.6, 0, 0], spring: [0.8, 0, 16], cannon: [0.44, -10, 6], flipper: [0.62, -36, -10],
+    var fit = { ball: [0.9, 0, 6], cup: [0.36, 0, -45], ramp: [0.42, -60, -10], straight: [0.42, -80, 0], pinwheel: [0.6, 0, 0], spring: [0.8, 0, 16], cannon: [0.44, -10, 6], flipper: [0.62, -36, -10],
       curve: [0.33, -56, -66], jump: [0.33, -100, -66], loop: [0.22, 0, 74], seesaw: [0.33, 0, -10], bucket: [0.5, 0, -10], sling: [0.55, -4, -2], ferris: [0.22, 0, -12], glove: [0.5, 0, 14], fan: [0.5, 2, -6] }[type];
     if (type === 'ramp') { p.w = 3; p.h = 1; }
     c.width = w * k; c.height = h * k; c.style.width = w + 'px'; c.style.height = h + 'px';
     x.setTransform(k * fit[0], 0, 0, k * fit[0], w * k / 2, h * k / 2); x.translate(fit[1], fit[2]);
     var art = MR.art[type];
-    if (type === 'ball') { art.behind(x, p); MR.drawMarble(x, 0, 0, 0); art.front(x, p, true); return c; }
+    if (type === 'ball') { art.behind(x, p); MR.drawMarble(x, 0, 0, 0); art.front(x, p, { unnamed: true }); return c; }
     if (type === 'cup') { art.behind(x, p); art.front(x, p); return c; }
     if (type === 'curve') p.size = 3;
     if (type === 'ramp') x.translate(0, -6);
@@ -2597,34 +2820,81 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
 })(window);
 </script>
 <script>
-// The camera: close behind the marble during a run, the whole page otherwise.
+// The camera: how much of the page is in the window. The player zooms and moves it while
+// building; during a run it can follow the marble (the action camera) or show the whole page.
+// zoom 1 is an ordinary page filling the window. x, y is the spot on the page in the middle of it.
 (function (root) {
   'use strict';
   var MR = root.MR, C = MR.config;
 
-  function Camera() {
-    this.x = C.WIDTH / 2; this.y = C.HEIGHT / 2; this.zoom = 1;
-    // Some people ask their computer for less movement; then it stays still.
-    this.still = !!(root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  function Camera(page) {
+    this.page = page;
+    this.x = this.y = 0; this.zoom = 1;
+    this.goal = { x: 0, y: 0, zoom: 1 };   // where the view is heading
+    this.following = false;
+    // Some people ask their computer for less movement; then it jumps instead of gliding.
+    this.calm = !!(root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    this.look(0, 0, 1, true);
   }
-  Camera.prototype.home = function () { return this.zoom < 1.005; };
+  var P = Camera.prototype;
 
-  // target: the marble to follow (with vx, vy), or null to go back to the whole page
-  Camera.prototype.update = function (target, seconds) {
-    if (this.still) return;
-    var want = target ? C.FOLLOW_ZOOM : 1, k = 1 - Math.exp(-seconds * (target ? 2.4 : 6));
-    this.zoom += (want - this.zoom) * k;
-    if (!target && this.zoom < 1.005) this.zoom = 1;
-    var tx = target ? target.x + target.vx * 0.16 : C.WIDTH / 2, ty = target ? target.y + target.vy * 0.1 : C.HEIGHT / 2;
-    var m = 1 - Math.exp(-seconds * 5.5);
-    this.x += (tx - this.x) * m; this.y += (ty - this.y) * m;
-    var hw = C.WIDTH / 2 / this.zoom, hh = C.HEIGHT / 2 / this.zoom;
-    if (target) { // never let a fast marble out of sight
-      this.x = Math.max(target.x - hw + 70, Math.min(target.x + hw - 70, this.x));
-      this.y = Math.max(target.y - hh + 60, Math.min(target.y + hh - 60, this.y));
+  P.least = function () { return 1 / this.page.size; };        // the whole page
+  function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+  // Never show past the paper.
+  P.inside = function (v) {
+    v.zoom = clamp(v.zoom, this.least(), C.MAX_ZOOM);
+    var hw = C.WIDTH / 2 / v.zoom, hh = C.HEIGHT / 2 / v.zoom;
+    v.x = clamp(v.x, hw, this.page.w - hw); v.y = clamp(v.y, hh, this.page.h - hh);
+    return v;
+  };
+  P.look = function (x, y, zoom, now) {
+    this.goal = this.inside({ x: x, y: y, zoom: zoom });
+    if (now || this.calm) this.arrive();
+  };
+  P.arrive = function () { this.x = this.goal.x; this.y = this.goal.y; this.zoom = this.goal.zoom; };
+  P.whole = function (now) { this.look(this.page.w / 2, this.page.h / 2, this.least(), now); };
+  // Show a box on the page: as close as it allows, but no closer than the usual size.
+  // The top is kept a little clear, because the result strip sits there.
+  P.show = function (b, now) {
+    var z = clamp(Math.min((C.WIDTH - 120) / (b.x1 - b.x0 + 1), (C.HEIGHT - 170) / (b.y1 - b.y0 + 1)), this.least(), Math.max(1, this.least()));
+    this.look((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2 - 25 / z, z, now);
+  };
+  // Zoom while keeping the spot under a finger or the mouse where it is. sx, sy: place in the window.
+  P.zoomAt = function (times, sx, sy, now) {
+    var g = this.goal, px = g.x + (sx - C.WIDTH / 2) / g.zoom, py = g.y + (sy - C.HEIGHT / 2) / g.zoom;
+    var z = clamp(g.zoom * times, this.least(), C.MAX_ZOOM);
+    if (Math.abs(z - 1) < 0.03) z = 1;                          // settle on the usual size, which is the sharpest
+    this.look(px - (sx - C.WIDTH / 2) / z, py - (sy - C.HEIGHT / 2) / z, z, now);
+  };
+  P.pan = function (dx, dy) { this.look(this.goal.x - dx / this.zoom, this.goal.y - dy / this.zoom, this.goal.zoom, true); };
+
+  P.settled = function () {
+    var g = this.goal;
+    return !this.following && this.x === g.x && this.y === g.y && this.zoom === g.zoom;
+  };
+  P.toPage = function (sx, sy) { return { x: this.x + (sx - C.WIDTH / 2) / this.zoom, y: this.y + (sy - C.HEIGHT / 2) / this.zoom }; };
+  P.toWindow = function (x, y) { return { x: (x - this.x) * this.zoom + C.WIDTH / 2, y: (y - this.y) * this.zoom + C.HEIGHT / 2 }; };
+
+  // marble: the one to follow (with vx, vy), or null to glide to the goal
+  P.update = function (marble, seconds) {
+    var g = this.goal, k;
+    this.following = !!marble;
+    if (marble) {
+      var fast = Math.min(1, Math.hypot(marble.vx, marble.vy) / 1100);
+      var close = Math.max(this.least(), C.FOLLOW_ZOOM + (C.FAST_ZOOM - C.FOLLOW_ZOOM) * fast);
+      this.zoom += (close - this.zoom) * (1 - Math.exp(-seconds * 2.2));
+      k = 1 - Math.exp(-seconds * 5.5);
+      this.x += (marble.x + marble.vx * 0.16 - this.x) * k; this.y += (marble.y + marble.vy * 0.1 - this.y) * k;
+      var hw = C.WIDTH / 2 / this.zoom, hh = C.HEIGHT / 2 / this.zoom, mx = 80 / this.zoom, my = 80 / this.zoom;
+      this.x = clamp(this.x, marble.x - hw + mx, marble.x + hw - mx);   // never let a fast marble out of sight
+      this.y = clamp(this.y, marble.y - hh + my, marble.y + hh - my);
+      this.inside(this);
+      return;
     }
-    this.x = Math.max(hw, Math.min(C.WIDTH - hw, this.x));   // and never show past the paper
-    this.y = Math.max(hh, Math.min(C.HEIGHT - hh, this.y));
+    if (this.settled()) return;
+    k = 1 - Math.exp(-seconds * 7);
+    this.x += (g.x - this.x) * k; this.y += (g.y - this.y) * k; this.zoom += (g.zoom - this.zoom) * k;
+    if (Math.abs(g.x - this.x) + Math.abs(g.y - this.y) < 1.2 && Math.abs(g.zoom / this.zoom - 1) < 0.004) this.arrive();
   };
   MR.Camera = Camera;
 })(window);
@@ -2775,14 +3045,16 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
       power: Math.max(0, Math.min(C.CANNON_MAX_POWER, Math.round((Math.hypot(dx, dy) - NEAR) / STEP))) };
   }
   function rampHandles(p) {
-    var s = MR.pieceTypes.ramp.bars(p)[0];
+    var s = MR.pieceTypes[p.type].bars(p)[0];
     return [{ kind: 'end', id: p.id, high: true, x: s.ax, y: s.ay }, { kind: 'end', id: p.id, high: false, x: s.bx, y: s.by }];
   }
 
-  // game: { builder, sound, canBuild, touched, say, drop, test, stop, flip, starter, mute, running }
+  // game: { builder, camera, sound, canBuild, touched, say, drop, test, stop, flip, starter, mute, running }
   MR.Controls = function (game, el) {
-    var builder = game.builder, sound = game.sound;
-    var mouse = { x: -99, y: -99, inside: false };
+    var builder = game.builder, sound = game.sound, camera = game.camera;
+    var mouse = { x: -99, y: -99, sx: -99, sy: -99, inside: false };   // on the page, and in the window (sx, sy)
+    var fingers = {}, pinch = null; // two fingers zoom and move the page
+    var slide = null;      // the empty page being dragged along: { sx, sy }
     var selected = null;   // id of the clicked piece
     var carry = null;      // { piece, from (id or null), grab, click (stuck to the mouse until clicked), ok }
     var press = null;      // a mouse press that may turn into a click or a drag
@@ -2791,31 +3063,34 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
     var kind = KINDS[0];   // the tray tab that is showing
 
     // ---- Helpers ----
-    function point(e) {
+    function place(e) {   // where in the window
       var r = el.canvas.getBoundingClientRect();
-      return { x: (e.clientX - r.left) * C.WIDTH / r.width, y: (e.clientY - r.top) * C.HEIGHT / r.height };
+      return { sx: (e.clientX - r.left) * C.WIDTH / r.width, sy: (e.clientY - r.top) * C.HEIGHT / r.height };
     }
-    function onPage(q) { return q.x >= 0 && q.x <= C.WIDTH && q.y >= 0 && q.y <= C.HEIGHT; }
+    function point(e) { var q = place(e); return Object.assign(q, camera.toPage(q.sx, q.sy)); }
+    function reach(px) { return px / camera.zoom; }     // a distance on screen, measured on the page
+    function inWindow(q) { return q.sx >= 0 && q.sx <= C.WIDTH && q.sy >= 0 && q.sy <= C.HEIGHT; }
     function nearest(q) { return { x: Math.round(q.x / G), y: Math.round(q.y / G) }; }
     function handles() {
       var list = [];
       if (!game.canBuild() || carry) return list;
       builder.tower.pieces.forEach(function (p) {
         if (MR.canAim(p)) list.push(aimHandle(p));
-        if (p.type === 'ramp' && p.id === selected) list = list.concat(rampHandles(p));
+        if ((p.type === 'ramp' || p.type === 'straight') && p.id === selected) list = list.concat(rampHandles(p));
       });
       list.forEach(function (h) { h.active = !!pull && pull.handle.id === h.id && pull.handle.kind === h.kind; });
       return list;
     }
     function handleAt(q) {
       return handles().filter(function (h) {
-        return Math.hypot(h.x - q.x, h.y - q.y) < 17;
+        return Math.hypot(h.x - q.x, h.y - q.y) < reach(17);
       }).pop() || null;
     }
     function pieceAt(q) {
-      var best = null, near = 13;
+      var best = null, near = reach(13), f;
       builder.tower.pieces.forEach(function (p) {
-        if (p.type === 'cup' && Math.abs(q.x - p.x * G) < 60 && q.y > p.y * G && q.y < p.y * G + 100) { near = 0; best = p; }   // it is hollow
+        if (Math.abs(q.x - p.x * G) > 420 || Math.abs(q.y - p.y * G) > 420) return;
+        if (p.type === 'cup' && (f = MR.cupForm(p)) && Math.abs(q.x - p.x * G) < f.mouth - 4 && q.y > p.y * G && q.y < p.y * G + f.low) { near = 0; best = p; }   // it is hollow
         MR.pieceTypes[p.type].bars(p, 0).forEach(function (s) {
           var d = MR.pointToBar(q.x, q.y, s) - s.r;
           if (d < near) { near = d; best = p; }
@@ -2825,7 +3100,7 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
     }
 
     // ---- Menus ----
-    function put(menu, x, y) { // centred on x, and kept on the page
+    function put(menu, x, y) { // centred on x, and kept in the window
       menu.hidden = false;
       var w = menu.offsetWidth, h = menu.offsetHeight;
       menu.style.left = Math.max(8, Math.min(C.WIDTH - w - 8, x - w / 2)) + 'px';
@@ -2839,13 +3114,14 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
         el.flip.hidden = !MR.edits.flip(p);
         el.turn.hidden = !MR.edits.turns(p).length;
         el.length.hidden = !MR.edits.length(p);
-        var sizes = MR.pieceTypes[p.type].sizes;
-        el.length.textContent = sizes ? (p.size === sizes[sizes.length - 1] ? 'Smaller' : 'Bigger') : p.w === 6 ? 'Shorter' : 'Longer';
-        var b = MR.pieceBox(p), below = b.y1 + 20;
+        el.turn.textContent = p.type === 'cup' ? 'Shape' : 'Rotate';
+        var to = MR.edits.length(p), sizes = MR.pieceTypes[p.type].sizes;
+        if (to) el.length.textContent = sizes ? (to.size > (p.size || sizes[0]) ? 'Bigger' : 'Smaller') : to.w > p.w ? 'Longer' : 'Shorter';
+        var b = MR.pieceBox(p), from = camera.toWindow(b.x0, b.y0), end = camera.toWindow(b.x1, b.y1), below = end.y + 20;
         el.pieceMenu.hidden = false;
-        put(el.pieceMenu, (b.x0 + b.x1) / 2, below + el.pieceMenu.offsetHeight < C.HEIGHT - 6 ? below : b.y0 - 20 - el.pieceMenu.offsetHeight);
+        put(el.pieceMenu, (from.x + end.x) / 2, below + el.pieceMenu.offsetHeight < C.HEIGHT - 6 ? below : from.y - 20 - el.pieceMenu.offsetHeight);
       }
-      if (!spot || !free) { spot = null; el.addMenu.hidden = true; }
+      if (!spot || !free) { spot = null; el.addMenu.hidden = true; } else if (!el.addMenu.hidden) placeAdd();
       var many = TYPES.filter(function (t) { return builder.level.supply[t]; }).length > ONE_ROW;
       var set = !builder.left('ball') && !builder.left('cup');   // both on the page: that tab has done its job
       if (set && kind === 'basics') kind = 'ramps';
@@ -2879,8 +3155,11 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
         showLeft(a, t, builder.left(t));
       });
       el.addMenu.hidden = false;
-      var h = el.addMenu.offsetHeight, y = spot.y * G;
-      put(el.addMenu, spot.x * G, y + 18 + h < C.HEIGHT ? y + 18 : y - 18 - h);
+      placeAdd();
+    }
+    function placeAdd() {
+      var h = el.addMenu.offsetHeight, at = camera.toWindow(spot.x * G, spot.y * G);
+      put(el.addMenu, at.x, at.y + 18 + h < C.HEIGHT ? at.y + 18 : at.y - 18 - h);
     }
 
     // ---- Carrying a piece ----
@@ -2889,12 +3168,14 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
       if (p.type === 'cup') return { x: 0, y: 50 };
       if (p.type === 'loop') return { x: 0, y: -p.size * G };
       if (p.type === 'jump') return { x: (p.flip ? -1 : 1) * 100, y: 70 };
+      if (p.type === 'straight') return { x: p.w * G / 2, y: 0 };
       return p.type === 'ramp' ? { x: (p.flip ? -1 : 1) * p.w * G / 2, y: p.h * G / 2 } : { x: 0, y: 0 };
     }
     function follow() {
-      var p = carry.piece;
-      p.x = Math.max(0, Math.min(C.COLS, Math.round((mouse.x - carry.grab.x) / G)));
-      p.y = Math.max(0, Math.min(C.ROWS, Math.round((mouse.y - carry.grab.y) / G)));
+      var p = carry.piece, x = (mouse.x - carry.grab.x) / G, y = (mouse.y - carry.grab.y) / G, page = camera.page;
+      var to = p.type === 'straight' && builder.magnet(p, x, y);   // it clicks onto the end of other track
+      p.x = to ? to.x : Math.max(0, Math.min(page.cols, Math.round(x)));
+      p.y = to ? to.y : Math.max(0, Math.min(page.rows, Math.round(y)));
       carry.ok = builder.fits(p);
     }
     function pickUp(piece, from, grab, click) {
@@ -2906,7 +3187,7 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
     function letGo() { carry = null; game.say(''); refresh(); }
     function putDown() {
       var c = carry, p = c.piece, placed;
-      if (!onPage(mouse)) {                       // dropped back on the tray
+      if (!inWindow(mouse)) {                     // dropped back on the tray
         letGo();
         if (c.from !== null) { builder.remove(c.from); sound.lift(); }
         return;
@@ -2950,7 +3231,11 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
     // ---- Mouse ----
     el.canvas.addEventListener('pointerdown', function (e) {
       sound.wake();
-      if (e.button !== 0) return;
+      if (e.pointerType === 'touch') {
+        fingers[e.pointerId] = place(e);
+        if (Object.keys(fingers).length === 2) { startPinch(); return; }
+      }
+      if (e.button !== 0 || pinch || !e.isPrimary) return;
       Object.assign(mouse, point(e));
       if (!game.canBuild()) return;
       e.preventDefault(); game.touched();
@@ -2961,23 +3246,31 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
         spot = null; builder.begin(); refresh(); return;
       }
       p = pieceAt(mouse);
-      press = { x: mouse.x, y: mouse.y, piece: p, wasOpen: spot !== null || selected !== null };
+      press = { x: mouse.x, y: mouse.y, sx: mouse.sx, sy: mouse.sy, piece: p, wasOpen: spot !== null || selected !== null };
     });
     root.addEventListener('pointermove', function (e) {
+      if (fingers[e.pointerId]) fingers[e.pointerId] = place(e);
+      if (pinch) { movePinch(); return; }
+      if (!e.isPrimary) return;
       Object.assign(mouse, point(e)); mouse.inside = e.target === el.canvas;
-      if (pull) {
+      if (slide) {
+        camera.pan(mouse.sx - slide.sx, mouse.sy - slide.sy); slide = { sx: mouse.sx, sy: mouse.sy };
+        Object.assign(mouse, camera.toPage(mouse.sx, mouse.sy));
+      } else if (pull) {
         if (pull.handle.kind === 'aim') builder.change(pull.handle.id, aimFrom(builder.find(pull.handle.id), mouse.x, mouse.y));
         else MR.edits.rampEnd(pull.was, pull.handle.high, mouse.x, mouse.y).slice(0, 5).some(function (o) { return builder.change(pull.handle.id, o.to); });
       } else if (carry) follow();
-      else if (press && Math.hypot(mouse.x - press.x, mouse.y - press.y) > 6) {
+      else if (press && Math.hypot(mouse.sx - press.sx, mouse.sy - press.sy) > 6) {
         if (press.type) pickUp(MR.freshPiece(press.type, 0, 0), null, null, false);
         else if (press.piece) pickUp(press.piece, press.piece.id, { x: press.x - press.piece.x * G, y: press.y - press.piece.y * G }, false);
-        else press = null;
+        else { slide = { sx: press.sx, sy: press.sy }; press = null; closeAll(); }
       }
-      el.canvas.style.cursor = !game.canBuild() ? 'default' : pull || carry ? 'grabbing' : handleAt(mouse) || pieceAt(mouse) ? 'grab' : 'pointer';
+      el.canvas.style.cursor = !game.canBuild() ? 'default' : slide || pull || carry ? 'grabbing' : handleAt(mouse) || pieceAt(mouse) ? 'grab' : 'pointer';
     });
     root.addEventListener('pointerup', function (e) {
+      if (lift(e)) return;
       Object.assign(mouse, point(e));
+      if (slide) { slide = null; return; }
       if (pull) { pull = null; builder.end(); refresh(); return; }
       if (carry && !carry.click) { putDown(); return; }
       if (!press || press.type) return;           // a click on the tray is handled by the button itself
@@ -2986,9 +3279,47 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
       else if (was.wasOpen) closeAll();
       else openAdd(mouse);
     });
-    root.addEventListener('pointercancel', function () {
-      press = null; if (pull) { pull = null; builder.end(); } if (carry) letGo(); refresh();
+    root.addEventListener('pointercancel', function (e) {
+      if (lift(e)) return;
+      press = slide = null; if (pull) { pull = null; builder.end(); } if (carry) letGo(); refresh();
     });
+
+    // ---- Zooming ----
+    // Two fingers: whatever one finger had begun is put back, and nothing else happens until both have lifted.
+    function lift(e) {
+      if (e.pointerType !== 'touch') return false;
+      delete fingers[e.pointerId];
+      if (!pinch) return !e.isPrimary;
+      if (!Object.keys(fingers).length) pinch = null;
+      return true;
+    }
+    function startPinch() {
+      press = slide = null;
+      if (pull) { builder.change(pull.handle.id, pull.was); pull = null; builder.end(); }
+      if (carry) letGo();
+      pinch = span() || {}; closeAll();
+    }
+    function span() {
+      var f = Object.keys(fingers).map(function (k) { return fingers[k]; });
+      if (f.length < 2) return null;
+      return { sx: (f[0].sx + f[1].sx) / 2, sy: (f[0].sy + f[1].sy) / 2, wide: Math.max(20, Math.hypot(f[0].sx - f[1].sx, f[0].sy - f[1].sy)) };
+    }
+    function movePinch() {
+      var now = span();
+      if (now && pinch.wide && game.canLook()) { camera.pan(now.sx - pinch.sx, now.sy - pinch.sy); camera.zoomAt(now.wide / pinch.wide, now.sx, now.sy, true); }
+      if (now) pinch = now;
+    }
+    el.canvas.addEventListener('wheel', function (e) {
+      e.preventDefault();
+      if (!game.canLook()) return;
+      var q = place(e), by = e.deltaY * (e.deltaMode === 1 ? 30 : e.deltaMode === 2 ? 400 : 1);
+      camera.zoomAt(Math.exp(-Math.max(-240, Math.min(240, by)) * (e.ctrlKey ? 0.01 : 0.0016)), q.sx, q.sy, true);
+    }, { passive: false });
+    function zoomBy(times) { if (game.canLook()) camera.zoomAt(times, C.WIDTH / 2, C.HEIGHT / 2); }
+    button(el.closer, function () { zoomBy(1.5); });
+    button(el.further, function () { zoomBy(1 / 1.5); });
+    button(el.whole, function () { if (game.canLook()) camera.whole(); });
+    button(el.action, game.action);
 
     // ---- Buttons ----
     KINDS.forEach(function (k) { button(el.kind[k], function () { kind = k; refresh(); }); });
@@ -3008,10 +3339,10 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
     TYPES.forEach(function (t) {
       el.tray[t].button.addEventListener('pointerdown', function (e) {
         sound.wake();
-        if (e.button !== 0 || !game.canBuild()) return;
+        if (e.button !== 0 || !e.isPrimary || !game.canBuild()) return;
         e.preventDefault();                       // no text or image dragging
         game.touched(); if (carry) letGo();
-        Object.assign(mouse, point(e)); press = { x: mouse.x, y: mouse.y, type: t };
+        Object.assign(mouse, point(e)); press = { x: mouse.x, y: mouse.y, sx: mouse.sx, sy: mouse.sy, type: t };
       });
       button(el.tray[t].button, function () {     // a plain click: the piece sticks to the mouse
         press = null;
@@ -3023,7 +3354,7 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
         if (made) { sound.place(); select(made.id); }
       });
     });
-    function cancel() { press = null; if (pull) { pull = null; builder.end(); } if (carry) letGo(); closeAll(); }
+    function cancel() { press = slide = null; if (pull) { pull = null; builder.end(); } if (carry) letGo(); closeAll(); }
 
     // ---- Keyboard ----
     root.addEventListener('keydown', function (e) {
@@ -3035,6 +3366,9 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
       }
       var k = e.key.toLowerCase(), ctrl = e.ctrlKey || e.metaKey;
       if (k === 'm' && !ctrl) { game.mute(); return; }
+      if (!ctrl && (k === '+' || k === '=')) { zoomBy(1.5); return; }
+      if (!ctrl && k === '-') { zoomBy(1 / 1.5); return; }
+      if (!ctrl && k === '0') { if (game.canLook()) camera.whole(); return; }
       if (!game.canBuild()) return;
       if (ctrl && (k === 'z' || k === 'y')) {
         e.preventDefault(); game.touched();
@@ -3049,10 +3383,13 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
 
     this.refresh = refresh;
     this.cancel = cancel;
+    this.viewMoved = function () { // the page slid under a mouse that may be standing still
+      Object.assign(mouse, camera.toPage(mouse.sx, mouse.sy)); if (carry) follow(); refresh();
+    };
     this.view = function () { // what the drawing code needs to know
       var free = game.canBuild(), p = selected !== null ? builder.find(selected) : null, hover = null;
       if (spot) hover = { x: spot.x, y: spot.y, open: true };
-      else if (free && mouse.inside && !carry && !pull && !p && !pieceAt(mouse) && !handleAt(mouse)) hover = nearest(mouse);
+      else if (free && mouse.inside && !carry && !pull && !slide && !pinch && !p && !pieceAt(mouse) && !handleAt(mouse)) hover = nearest(mouse);
       return { handles: handles(), ghost: carry, skip: carry ? carry.from : null, pulled: pull ? pull.handle.id : null, selected: free && !carry ? p : null, spot: hover };
     };
   };
@@ -3066,8 +3403,9 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
   var $ = function (id) { return document.getElementById(id); };
   function number(n) { return Math.round(n).toLocaleString('en-US'); }
 
-  var scene = new MR.Scene($('board')), camera = new MR.Camera(), sound = new MR.Sound(MR.storage.loadMute());
-  var level = MR.storage.loadPlace();
+  var scene = new MR.Scene($('board')), sound = new MR.Sound(MR.storage.loadMute());
+  var level = MR.storage.loadPlace(), camera = new MR.Camera(MR.pageOf(level));
+  var action = MR.storage.loadAction(!camera.calm);   // follow the marble up close?
   function savedTower() { return MR.storage.loadTower(level) || MR.freshTower(level); }
   var builder = new MR.Builder(savedTower(), level);
   var best = MR.storage.loadBest(level), stars = 0, tests = MR.storage.loadTests();
@@ -3097,6 +3435,34 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
     return paths.filter(function (p) { return p.id !== view.skip; }).map(function (p) { return p.line; });
   }
 
+  // ---- The view ----
+  // A level opens with its whole page showing. The sandbox opens at the usual size, over what you built.
+  function openView() {
+    camera.page = MR.pageOf(level); seen = '';
+    var b = null, ball = builder.start(), W = C.WIDTH, H = C.HEIGHT;
+    if (!level.open) { camera.whole(true); return; }
+    builder.tower.pieces.forEach(function (p) {
+      var q = MR.pieceBox(p);
+      b = b ? { x0: Math.min(b.x0, q.x0), y0: Math.min(b.y0, q.y0), x1: Math.max(b.x1, q.x1), y1: Math.max(b.y1, q.y1) } : q;
+    });
+    if (!b || (b.x1 <= W && b.y1 <= H)) camera.look(0, 0, 1, true);                  // the top left corner, where the page starts
+    else if ((b.x1 - b.x0 <= W && b.y1 - b.y0 <= H) || !ball) camera.look((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, 1, true);
+    else camera.look(ball.x * C.CELL, ball.y * C.CELL + H / 4, 1, true);
+  }
+  // After a run: far enough out to see everywhere the marble went, and the cup it was heading for.
+  function showRun() {
+    var b = scene.lastBox(), cup = builder.cup();
+    if (!b) return;
+    if (cup) { b.x0 = Math.min(b.x0, cup.x * C.CELL - 70); b.x1 = Math.max(b.x1, cup.x * C.CELL + 70); b.y0 = Math.min(b.y0, cup.y * C.CELL); b.y1 = Math.max(b.y1, cup.y * C.CELL + 100); }
+    camera.show(b);
+  }
+  function showLens() {
+    var free = mode !== 'running';
+    $('action').setAttribute('aria-pressed', String(action)); $('action').querySelector('b').textContent = action ? 'on' : 'off';
+    $('closer').disabled = !free || camera.goal.zoom >= C.MAX_ZOOM - 0.001;
+    $('further').disabled = $('whole').disabled = !free || camera.goal.zoom <= camera.least() + 0.001;
+  }
+
   // ---- Words and numbers on screen ----
   var ENDINGS = { cup: 'In the cup!', left: 'Off the page!', stopped: 'The marble stopped', time: 'Out of time' };
 
@@ -3123,7 +3489,7 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
     ['go-free', 'go-map', 'go-level'].forEach(function (id) { $(id).disabled = busy; });
     for (i = 0; i < dots.length; i++) dots[i].className = i < tests ? 'full' : '';
     $('test').title = tests > 0 ? 'Practice run without a score. ' + tests + ' left' : 'No tests left. DROP refills them';
-    controls.refresh(); showSwing();
+    controls.refresh(); showSwing(); showLens();
   }
   function showSwing() { // the flipper button, for fingers: fades when every flipper is out of shots
     var on = mode === 'running' && run.world.flippers.length > 0;
@@ -3158,6 +3524,7 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
     if (practice) { tests--; MR.storage.saveTests(tests); }
     run = new MR.Run(builder.tower, level); stars = 0; clock = new MR.Clock(); flipWaiting = false; record = false;
     parkMarble(); scene.startRun(); hideCard(); message = '';
+    camera.whole();                           // where the view goes if the action camera is off
     mode = 'running'; showMode(); showScore(); sound.start();
   }
   function finish() {
@@ -3168,22 +3535,24 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
       if (stars > MR.storage.loadStars(level)) { MR.storage.saveStars(level, stars); showLevels(); }
       tests = C.TESTS; MR.storage.saveTests(tests);
     }
-    mode = 'done'; cardWaiting = true;
+    mode = 'done'; cardWaiting = true; showRun();
     sound.finish(run.world.ending); showMode(); showScore();
   }
   function clear() { run = null; practice = false; parkMarble(); hideCard(); mode = 'ready'; showMode(); showScore(); }
 
   var game = {
-    builder: builder, sound: sound,
+    builder: builder, camera: camera, sound: sound,
     running: function () { return mode === 'running'; },
-    canBuild: function () { return mode !== 'running' && !mapOpen && camera.home(); },
+    canBuild: function () { return mode !== 'running' && !mapOpen && camera.settled(); },
+    canLook: function () { return mode !== 'running' && !mapOpen; },
+    action: function () { action = !action; MR.storage.saveAction(action); showLens(); },
     touched: function () { if (mode === 'done') clear(); },   // the player starts changing things again
     say: function (text) { message = text; messageUntil = performance.now() + (carrying() ? 1e9 : 2600); },
     drop: function () { begin(false); },
     test: function () { if (tests > 0) begin(true); },
     stop: function () {
       if (mode !== 'running') return;
-      clear(); scene.clearEffects(); game.say('Stopped. That run doesn\u2019t count.');
+      clear(); scene.clearEffects(); showRun(); game.say('Stopped. That run doesn\u2019t count.');
     },
     flip: function () { if (mode === 'running') flipWaiting = true; },
     starter: function () {
@@ -3231,7 +3600,7 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
   function openMap(on) {
     if (mode === 'running' || on === mapOpen) return;
     if (on) { controls.cancel(); paintCards(); }
-    mapOpen = on; $('map').hidden = !on; $('play').inert = $('bar').inert = on;
+    mapOpen = on; $('map').hidden = !on; $('play').inert = $('bar').inert = $('lens').inert = on; $('lens').style.visibility = on ? 'hidden' : '';
     showLevels(); controls.refresh();
     if (on) (cards[level.id] || cards[MR.levels[1].id]).focus({ preventScroll: true });
   }
@@ -3242,7 +3611,7 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
     controls.cancel(); MR.storage.saveTower(level, builder.tower);
     level = l; if (l.targets) recent = l;
     MR.storage.savePlace(level); best = MR.storage.loadBest(level);
-    builder.open(savedTower(), level);
+    builder.open(savedTower(), level); openView();
     scene.startRun(); scene.towerChanged(); message = ''; replan(); showLevels(); clear();
   }
 
@@ -3283,7 +3652,7 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
   ['basics', 'ramps', 'launch', 'move'].forEach(function (k) {
     parts.kind[k] = $('kind-' + k); rows[k] = document.createElement('div'); $('add-menu').appendChild(rows[k]);
   });
-  ['drop', 'test', 'stop', 'swing', 'starter', 'mute', 'undo', 'redo', 'move', 'turn', 'flip', 'length', 'remove'].forEach(function (id) { parts[id] = $(id); });
+  ['drop', 'test', 'stop', 'swing', 'starter', 'mute', 'undo', 'redo', 'move', 'turn', 'flip', 'length', 'remove', 'action', 'closer', 'further', 'whole'].forEach(function (id) { parts[id] = $(id); });
   Object.keys(MR.pieceTypes).forEach(function (t) {
     parts.tray[t] = pieceButton(t, 80, 46); $('tray').appendChild(parts.tray[t].button);
     parts.add[t] = pieceButton(t, 80, 46); rows[MR.pieceTypes[t].group].appendChild(parts.add[t].button);
@@ -3296,7 +3665,7 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
   };
   $('result').addEventListener('click', game.touched);
 
-  // Fit the page: the 1280 x 720 play area with the level tabs above and the buttons below.
+  // Fit the screen: the 1280 x 720 play area with the level tabs above and the buttons below.
   function fit() {
     var s = Math.min(root.innerWidth / 1280, root.innerHeight / 860);
     $('stage').style.transform = 'translate(-50%, -50%) scale(' + s + ')';
@@ -3304,7 +3673,7 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
   }
 
   // ---- Every frame ----
-  var last = 0, lastHint = null;
+  var last = 0, lastHint = null, seen = '';
   function frame(now) {
     var seconds = Math.max(0, Math.min(0.1, (now - last) / 1000)), m; last = now;
     if (mode === 'running') {
@@ -3324,11 +3693,11 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
       showScore(); showSwing();
       if (run.world.ending) finish();
     }
-    var wasHome = camera.home();
-    m = mode === 'running' ? run.world.marble : null;
+    m = mode === 'running' && action ? run.world.marble : null;
     camera.update(m && { x: marble.x, y: marble.y, vx: m.vx, vy: m.vy }, seconds);
-    if (camera.home() !== wasHome) controls.refresh();
-    if (cardWaiting && camera.home()) showCard();
+    var now = [camera.x, camera.y, camera.zoom, camera.settled()].join();
+    if (now !== seen) { seen = now; controls.viewMoved(); showLens(); }   // menus stay beside their piece
+    if (cardWaiting && camera.settled()) showCard();
     var text = hint();
     if (text !== lastHint) { $('hint').textContent = lastHint = text; }
 
@@ -3342,9 +3711,9 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
   }
 
   root.addEventListener('resize', fit);
-  parkMarble(); replan(); showMute(); showLevels(); showMode(); showScore(); fit();
+  openView(); parkMarble(); replan(); showMute(); showLevels(); showMode(); showScore(); fit();
   if (document.fonts && document.fonts.load) { // repaint once the lettering is ready
-    document.fonts.load('20px "Marble Hand"').then(function () { scene.towerChanged(); }, function () {});
+    document.fonts.load('20px "Marble Hand"').then(function () { scene.repaint(); }, function () {});
   }
   root.requestAnimationFrame(function (t) { last = t; frame(t); });
 })(window);

@@ -1,10 +1,12 @@
 // Automatic checks. You never need this to play.
 // To run it: node tests/run-tests.js
+// Or one part at a time, side by side: node tests/run-tests.js pieces   (or: basics, joins, building, levels)
 'use strict';
 const path = require('path'), fs = require('fs'), J = path.join(__dirname, '..', 'js');
-['config', 'levels', 'pieces', 'machines', 'physics', 'scoring', 'tower'].forEach(f => require(path.join(J, f + '.js')));
+['config', 'levels', 'pieces', 'machines', 'physics', 'scoring', 'tower', 'builder'].forEach(f => require(path.join(J, f + '.js')));
 const MR = globalThis.MR, C = MR.config;
 let failed = 0;
+const only = process.argv[2], part = name => !only || only === name;
 // A page with a fixed start and cup and endless pieces, for trying pieces out
 const endless = {}; Object.keys(MR.pieceTypes).forEach(t => { if (!MR.pieceTypes[t].fixture) endless[t] = Infinity; });
 const page = { id: 'page', name: 'Test page', start: { x: 2, y: 1 }, cup: { x: 29, y: 14 }, supply: endless }, from = (x, y) => Object.assign({}, page, { start: { x, y } });
@@ -82,16 +84,18 @@ MR.springAngles.forEach(tilt => shapes.push(['spring', [{ type: 'spring', x: 16,
   shapes.push(['squeeze', [{ type: 'seesaw', x: 16, y: 9, flip }, { type: 'ramp', x: 13, y: 11, w: 6, h: 0, flip: false }]]);
   shapes.push(['squeeze', [{ type: 'seesaw', x: 16, y: 9, flip }, { type: 'ramp', x: 13, y: 7, w: 6, h: 0, flip: false }]]);
 });
-shapes.push(['cup', []]);
+MR.cupShapes.forEach(shape => [1, 2, 3].forEach(size => shapes.push(['cup: ' + shape, [], { shape, size }])));
+[1, 4, 8].forEach(w => shapes.push(['straight', [{ type: 'straight', x: 16 - (w >> 1), y: 9, w }]]));
 
 const tally = {};
-shapes.forEach(([name, pieces]) => {
+if (part('pieces')) shapes.forEach(([name, pieces, cup]) => {
+  const place = cup ? Object.assign({}, page, { cup: Object.assign({}, page.cup, cup) }) : page;
   pieces.forEach((p, i) => { p.id = i + 1; });
   const cx = pieces.length ? 16 * 40 : page.cup.x * 40, cy = pieces.length ? 9 * 40 : page.cup.y * 40 + 40;
   const t = tally[name] = tally[name] || { shots: 0, hits: 0, deep: 0, crossed: 0, worst: 0 };
   for (let a = 0; a < 360; a += 10) for (let off = -100; off <= 100; off += 20) for (const speed of [C.MAX_SPEED, 9000]) for (const spent of [false, true]) {
     if (spent && !['spring', 'cannon', 'flipper', 'sling', 'glove'].includes(name)) continue;
-    const w = new MR.World({ pieces }, page), r = a * Math.PI / 180, dx = Math.cos(r), dy = Math.sin(r);
+    const w = new MR.World({ pieces }, place), r = a * Math.PI / 180, dx = Math.cos(r), dy = Math.sin(r);
     if (spent) w.bodies.forEach(b => { b.shots = 0; });
     w.marble = { x: cx - dx * 200 - dy * off, y: cy - dy * 200 + dx * off, vx: dx * speed, vy: dy * speed, spin: 0 };
     if (w.bodies.some(b => b.bars.some(s => depth(w.marble, s) > 0))) continue;
@@ -116,11 +120,60 @@ Object.keys(tally).forEach(n => { const t = tally[n];
   check('fast marbles never pass through: ' + n, t.deep === 0 && t.crossed === 0 && t.hits > 0, t.hits + ' hits, deepest overlap ' + t.worst.toFixed(3) + ' px, crossings ' + t.crossed); });
 
 // 5. Rules
-{
+if (part('joins')) {
   const kinds = { spring: { type: 'spring', id: 1, x: 2, y: 10, tilt: 0 }, cannon: { type: 'cannon', id: 1, x: 2, y: 5, angle: 90, power: 3 } };
   Object.keys(kinds).forEach(k => { const w = new MR.World({ pieces: [kinds[k]] }, page); let n = 0;
     while (!w.ending) { w.events.length = 0; w.step(false); n += w.events.filter(e => e.kind === 'launch').length; }
     check(k + ' launches exactly 2 times', n === 2, n + ', then: ' + w.ending); });
+  // Straight pieces: rolling on from, or onto, any other track without a hop or a jolt
+  {
+    const L = { id: 'j', size: 2, start: { x: 5, y: 2 }, supply: endless }, res = [], bad = [];
+    const roll = (name, pieces, x, y, vx, vy, seamX, wide) => {      // set a marble rolling and watch its height above the track near the seam
+      pieces.forEach((p, i) => { p.id = i + 1; });
+      const w = new MR.World({ pieces }, L); w.marble = { x, y, vx, vy, spin: 0 }; let hop = 0, was = 0, now = 0, crossed = false;
+      for (let i = 0; i < 1200 && !w.ending; i++) {
+        const before = Math.hypot(w.marble.vx, w.marble.vy); w.events.length = 0; w.step(false);
+        const m = w.marble, near = Math.abs(m.x - seamX) < (wide || 60);
+        if (near) { const gap = Math.min(...w.bodies.map(b => Math.min(...b.bars.map(s => -depth(m, s))))); hop = Math.max(hop, gap); if (!was) was = before; now = Math.hypot(m.vx, m.vy); }
+        if ((m.x - seamX) * Math.sign(vx) > 20) crossed = true;
+      }
+      res.push(hop); if (!crossed || hop > 2 || now < was * 0.9) bad.push(name + ' hop ' + hop.toFixed(1) + ' speed ' + was.toFixed(0) + '>' + now.toFixed(0) + (crossed ? '' : ' STUCK'));
+    };
+    const lift = 17, on = (x, y) => [x * 40, y * 40 - lift];
+    MR.rampShapes.forEach(s => {                               // down a ramp onto a straight, both ways round
+      const a = Math.atan2(s.h, s.w), v = 260;
+      [1, -1].forEach(d => {
+        const ex = 20 + d * s.w, x = (20 + d * s.w * 0.6) * 40 + Math.sin(a) * lift * d, y = (10 + s.h * 0.6) * 40 - Math.cos(a) * lift;
+        roll('ramp ' + s.w + 'x' + s.h, [{ type: 'ramp', x: 20, y: 10, w: s.w, h: s.h, flip: d < 0 }, { type: 'straight', x: d > 0 ? ex : ex - 6, y: 10 + s.h, w: 6 }], x, y, d * v * Math.cos(a), v * Math.sin(a), ex * 40);
+      });
+    });
+    [2, 3, 4, 5].forEach(size => roll('curve ' + size, [{ type: 'curve', x: 20, y: 10, size, flip: false }, { type: 'straight', x: 20 + size, y: 10 + size, w: 6 }], 20 * 40 + 18, 9 * 40, 0.01, 200, (20 + size) * 40));
+    roll('straight', [{ type: 'straight', x: 16, y: 10, w: 4 }, { type: 'straight', x: 20, y: 10, w: 4 }], ...on(17, 10), 250, 0, 800);
+    [2, 3].forEach(size => roll('loop ' + size, [{ type: 'straight', x: 14, y: 12, w: 8 - size - 0 }, { type: 'loop', x: 22, y: 12, size }], ...on(15, 12), 700, 0, (22 - size) * 40, 30));   // further in, the ring's opening is overhead
+    roll('flipper', [{ type: 'straight', x: 14, y: 12, w: 6 }, { type: 'flipper', x: 20, y: 12, flip: false }], ...on(16, 12), 250, 0, 800);
+    check('a straight joins ramps, curves, loops, flippers and other straights with no bump', !bad.length, bad.length ? bad.join('; ') : res.length + ' joins, highest hop ' + Math.max(...res).toFixed(2) + ' px');
+    const far = play({ pieces: [{ id: 1, type: 'ramp', x: 4, y: 4, w: 6, h: 2, flip: false }, { id: 2, type: 'straight', x: 10, y: 6, w: 8 }, { id: 3, type: 'straight', x: 18, y: 6, w: 8 }, { id: 4, type: 'straight', x: 26, y: 6, w: 8 }] }, [], 0, L);
+    check('one ramp carries the marble along three long straights', far.touched === 4 && far.ending === 'left', 'touched ' + far.touched);
+  }
+  // Cups: each one catches a marble dropped in, and none lets a marble rest on it for good
+  {
+    const worst = [], stuck = [];
+    MR.cupShapes.forEach(shape => [1, 2, 3].forEach(size => {
+      const l = Object.assign({}, page, { cup: { x: 16, y: 10, shape, size } }), a = MR.cupForm(l.cup).mouth; let miss = 0;
+      for (let dx = -a - 40.5; dx <= a + 41; dx += 1) [0, 40, -90].forEach(vx => {
+        const w = new MR.World({ pieces: [] }, l); w.marble.x = 640 + dx; w.marble.y = 250; w.marble.vx = vx; w.stillX = -99;
+        while (!w.ending) w.step(false);
+        if (!vx && Math.abs(dx) < a - 14 && w.ending !== 'cup') miss++;
+        if (w.ending === 'stopped' || w.ending === 'time') stuck.push(shape + size + ' at ' + dx + '/' + vx);
+      });
+      if (miss) worst.push(shape + size + ' missed ' + miss);
+    }));
+    check('every cup catches a marble dropped into it', !worst.length, worst.join('; '));
+    check('no marble gets stuck on a cup', !stuck.length, stuck.slice(0, 8).join('; '));
+    const wide = MR.cupShapes.map(shape => [3, 2, 1].map(size => MR.cupForm({ shape, size }).mouth * 2));
+    check('cups get narrower from large to small, never less than two marbles wide', wide.every(w => w[0] > w[1] && w[1] > w[2] && w[2] >= C.MARBLE_R * 4), JSON.stringify(wide));
+    check('an old cup is still the large funnel', JSON.stringify(MR.cupBars({ x: 9, y: 9 })) === JSON.stringify(MR.cupBars({ x: 9, y: 9, shape: 'funnel', size: 3 })));
+  }
   // The machines, each doing its one job
   const at = (pieces, x, y) => { pieces.forEach((p, i) => { p.id = i + 1; }); const r = new MR.Run({ pieces }, from(x, y)), log = {}; let top = 1e9;
     while (!r.world.ending) { r.step(false); r.world.events.forEach(e => { log[e.kind] = (log[e.kind] || 0) + 1; }); if (log.catch) top = Math.min(top, r.world.marble.y); }
@@ -169,8 +222,7 @@ Object.keys(tally).forEach(n => { const t = tally[n];
   check('no randomness or clock in movement or scoring', !/Math\.random|Date|performance/.test(src));
 }
 // 6. Building
-{
-  require(path.join(J, 'builder.js'));
+if (part('building')) {
   const copy = o => JSON.parse(JSON.stringify(o)), snap = b => JSON.stringify(b.tower);
   const s = new MR.Builder(MR.starterTower(), page);
   check('the starter tower follows the building rules', s.tower.pieces.every(p => s.fits(p)));
@@ -184,12 +236,12 @@ Object.keys(tally).forEach(n => { const t = tally[n];
   const box = MR.levels[0], mv = new MR.Builder(MR.freshTower(box), box), P = (type, x, y) => ({ id: -1, type, x, y });
   check('the sandbox opens empty: no ball, no cup, no pieces', mv.tower.pieces.length === 0 && mv.start() === null && mv.cup() === null);
   mv.add({ id: 1, type: 'ramp', x: 5, y: 5, w: 6, h: 0, flip: false });
-  const cupIn = mv.add(P('cup', 29, 14)), odd = [[8, 5], [29, 15], [29, 16], [28, 15], [0, 3], [32, 3], [5, 18], [5, 0]].filter(q => mv.fits(P('ball', q[0], q[1])));
+  const cupIn = mv.add(P('cup', 29, 14)), odd = [[8, 5], [29, 15], [29, 16], [28, 15], [0, 3], [96, 3], [5, 54], [5, 0]].filter(q => mv.fits(P('ball', q[0], q[1])));
   check('the ball can not go on a piece, in the cup or off the page', cupIn && !odd.length, JSON.stringify(odd));
   const noBall = mv.start() === null, ball = mv.add(P('ball', 20, 3));
   check('the ball and cup go where the player puts them, one of each', noBall && ball && !mv.add(P('ball', 24, 3)) && !mv.add(P('cup', 10, 12)) && new MR.World(mv.tower, box).marble.x === 800 && new MR.World(mv.tower, box).cup.x === 29);
   check('nothing can go on a placed ball or cup', !mv.fits({ id: 9, type: 'pinwheel', x: 20, y: 3, flip: false }) && !mv.fits({ id: 9, type: 'pinwheel', x: 29, y: 14, flip: false }) && mv.fits({ id: 9, type: 'pinwheel', x: 2, y: 1, flip: false }));
-  check('a cup stays whole on the page', !mv.change(cupIn.id, { x: 1 }) && !mv.change(cupIn.id, { y: 16 }) && mv.change(cupIn.id, { x: 20, y: 12 }));
+  check('a cup stays whole on the page', !mv.change(cupIn.id, { x: 1 }) && !mv.change(cupIn.id, { y: 52 }) && mv.change(cupIn.id, { x: 20, y: 12 }));
   check('a ball dropped over a placed cup lands in it', play(mv.tower, [], 0, box).ending === 'cup');
   mv.remove(cupIn.id); check('without a cup the marble just runs off the page', play(mv.tower, [], 0, box).ending === 'left');
   mv.undo(); mv.remove(ball.id); const gone = mv.start() === null; mv.undo();
@@ -206,14 +258,15 @@ Object.keys(tally).forEach(n => { const t = tally[n];
   let undoOk = true, legal = true, sameOrder = true, sameSpeed = true, deep = 0, crossed = 0, sag = 0, runs = 0, cups = 0; const ends = {};
   for (let g = 0; g < 400; g++) {
     const lv = g % 2 ? MR.levels[0] : MR.levels[(g / 2) % MR.levels.length], b = new MR.Builder(g % 4 === 1 ? page2() : g % 4 ? { pieces: [] } : MR.freshTower(lv), lv), states = [snap(b)], types = Object.keys(MR.pieceTypes);
+    const big = g % 8 === 3, wide = big ? 96 : 32, tall = big ? 54 : 18;   // some sandbox builds sprawl over the whole big page
     for (let k = 0; k < 40; k++) {
       const was = snap(b), any = b.tower.pieces[rnd(b.tower.pieces.length || 1)], what = rnd(8);
-      if (what < 4 || !any) { const f = b.fitNear(types[rnd(types.length)], rnd(33), rnd(19)); if (f) b.add(f); }
+      if (what < 4 || !any) { const f = b.fitNear(types[rnd(types.length)], rnd(wide + 1), rnd(tall + 1)); if (f) b.add(f); }
       else if (what === 4) { const t = MR.edits.turns(any); if (t.length) b.change(any.id, t[rnd(t.length)]); }
       else if (what === 5) { if (MR.edits.flip(any)) b.change(any.id, MR.edits.flip(any)); }
-      else if (what === 6) b.change(any.id, { x: rnd(33), y: rnd(19) });
+      else if (what === 6) b.change(any.id, { x: rnd(wide + 1), y: rnd(tall + 1) });
       else if (MR.canAim(any)) b.change(any.id, { angle: rnd(91) * 2, power: rnd(21) });
-      else if (any.type === 'ramp') MR.edits.rampEnd(any, !!rnd(2), rnd(1280), rnd(720)).slice(0, 5).some(o => b.change(any.id, o.to));
+      else if (any.type === 'ramp' || any.type === 'straight') MR.edits.rampEnd(any, !!rnd(2), rnd(1280), rnd(720)).slice(0, 5).some(o => b.change(any.id, o.to));
       if (snap(b) !== was) states.push(snap(b));
     }
     if (!b.tower.pieces.every(p => b.fits(p)) || types.some(t => b.left(t) < 0)) legal = false;
@@ -240,6 +293,23 @@ Object.keys(tally).forEach(n => { const t = tally[n];
   check('building in a different order gives the same score', sameOrder);
   check('random towers score the same at another screen speed', sameSpeed);
 
+  // Pages of different sizes
+  [1, 1.5, 2, 3].forEach(size => {
+    const l = { id: 'p' + size, size, start: { x: 2, y: 2 }, cup: { x: 9, y: 9 }, supply: endless }, g = MR.pageOf(l), b = new MR.Builder({ pieces: [] }, l), w = g.cols, h = g.rows;
+    const inn = [[w - 4, h - 1], [0, h - 1], [w - 4, 4]].every(q => b.fits(Object.assign(P('straight', q[0], q[1]), { w: 4 }))), out = [[w - 3, 5], [4, h + 1]].some(q => b.fits(Object.assign(P('straight', q[0], q[1]), { w: 4 })));
+    const run = play({ pieces: [] }, [], 0, l);
+    check('a page ' + size + ' times the size ends where it should', w === Math.round(w) && h === Math.round(h) && inn && !out && run.ending === 'left' && run.world.marble.y > g.h && run.world.marble.y < g.h + 30, w + ' x ' + h);
+  });
+  // A straight piece clicks onto the ends of other track, and stretches from either end
+  {
+    const b = new MR.Builder({ pieces: [] }, page), S4 = Object.assign(P('straight', 0, 0), { w: 4 });
+    b.add({ type: 'ramp', x: 5, y: 5, w: 6, h: 2, flip: false }); b.add({ type: 'curve', x: 20, y: 5, size: 3, flip: true }); b.add({ type: 'flipper', x: 24, y: 12, flip: false });
+    const m = (x, y) => JSON.stringify(b.magnet(S4, x, y));
+    check('a straight clicks onto a ramp, a curve and a flipper', m(11.6, 7.5) === '{"x":11,"y":7}' && m(13.4, 8.3) === '{"x":13,"y":8}' && m(19.7, 12.4) === '{"x":20,"y":12}' && m(1.2, 10) === 'null', [m(11.6, 7.5), m(13.4, 8.3), m(19.7, 12.4)].join(' '));
+    const s = b.add(Object.assign(P('straight', 2, 14), { w: 4 })), pull = (high, x) => b.change(s.id, MR.edits.rampEnd(copy(b.find(s.id)), high, x * 40, 0)[0].to) && [b.find(s.id).x, b.find(s.id).w].join();
+    check('a straight stretches from either end, 1 to 8 squares', pull(false, 9.1) === '2,7' && pull(false, 30) === '2,8' && pull(true, 8.8) === '9,1' && pull(true, 5) === '5,5');
+  }
+
   // Damaged or old saves
   const store = {}; globalThis.localStorage = { getItem: k => k in store ? store[k] : null, setItem: (k, v) => { store[k] = v; } };
   const bad = ['{', 'null', '{"pieces":[{"type":"ramp"}]}', '{"pieces":[{"id":1,"type":"toString","x":1,"y":1}]}', '{"pieces":[{"id":1,"type":"ramp","x":1,"y":1,"w":5,"h":9}]}',
@@ -250,15 +320,15 @@ Object.keys(tally).forEach(n => { const t = tally[n];
   const mine = MR.starterTower(); mine.pieces[0].x = 0; const kept = old(mine), moved = old(Object.assign({ start: { x: 20, y: 3 } }, mine));
   const s2 = MR.starterTower(); Object.assign(s2.pieces[5], { x: 21 }); Object.assign(s2.pieces[6], { x: 24, y: 13, angle: 76, power: 4 }); Object.assign(s2.pieces[7], { x: 22, y: 8, flip: true });
   check('an old untouched starter tower makes way for the empty page', old(MR.starterTower()) === null && old(s2) === null);
-  check('a tower you built yourself is kept, with its ball and cup', kept && kept.pieces.length === 10 && new MR.Builder(kept, box).start().x === 2 && new MR.Builder(moved, box).start().x === 20 && play(kept, [], 0, box).key === play(mine).key);
+  check('a tower you built yourself is kept, with its ball and cup', kept && kept.pieces.length === 10 && new MR.Builder(kept, box).start().x === 2 && new MR.Builder(moved, box).start().x === 20 && play(kept, [], 0, Object.assign({}, box, { size: 1 })).key === play(mine).key);
   check('an odd old start is ignored', old(Object.assign({ start: { x: 99, y: 'a' } }, mine)) === null);
   MR.storage.saveTower(box, { pieces: [] }); check('a cleared page stays cleared', MR.storage.loadTower(box).pieces.length === 0);
-  const all = new MR.Builder({ pieces: [] }, box); Object.keys(MR.pieceTypes).forEach((t, i) => all.add(all.fitNear(t, 3 + (i % 6) * 5, 3 + Math.floor(i / 6) * 5)));
-  MR.storage.saveTower(box, all.tower); check('all fourteen pieces, the ball and the cup save and load', all.tower.pieces.length === 16 && JSON.stringify(MR.storage.loadTower(box)) === snap(all), all.tower.pieces.length);
+  const all = new MR.Builder({ pieces: [] }, box); Object.keys(MR.pieceTypes).forEach((t, i) => all.add(all.fitNear(t, 4 + (i % 6) * 14, 4 + Math.floor(i / 6) * 16)));
+  MR.storage.saveTower(box, all.tower); check('all fifteen pieces, the ball and the cup save and load', all.tower.pieces.length === 17 && JSON.stringify(MR.storage.loadTower(box)) === snap(all), all.tower.pieces.length);
   MR.storage.saveTower(MR.levels[0], e.tower); check('a tower saves and loads unchanged', JSON.stringify(MR.storage.loadTower(MR.levels[0])) === snap(e));
 }
 // 7. Levels: an answer worth three stars exists for each, and always scores the same
-{
+if (part('levels')) {
   const R = (x, y, w, h, flip) => ({ type: 'ramp', x, y, w, h, flip: !!flip }), W = (x, y, flip) => ({ type: 'pinwheel', x, y, flip: !!flip }), S = (x, y, tilt) => ({ type: 'spring', x, y, tilt }),
     N = (x, y, angle, power) => ({ type: 'cannon', x, y, angle, power }), F = (x, y, flip) => ({ type: 'flipper', x, y, flip: !!flip });
   const answers = {
@@ -298,7 +368,7 @@ Object.keys(tally).forEach(n => { const t = tally[n];
   check('stars need the cup', MR.starsFor(MR.levels[1], 'left', 99999) === 0 && MR.starsFor(MR.levels[1], 'cup', 1) === 1);
 }
 // 8. The one-file copy matches the game
-{
+if (part('basics')) {
   const copy = path.join(__dirname, '..', '..', 'play-marble-run.html');
   if (fs.existsSync(copy)) check('play-marble-run.html is up to date', fs.readFileSync(copy, 'utf8') === require('../make-one-file.js')(), 'if not: node marble-run/make-one-file.js');
 }
