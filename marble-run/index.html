@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Marble Run</title>
+<meta name="claude:search" content="A hand-drawn marble run building game. Place ramps, curves, a ski jump, loops, pinwheels, springs, cannons, flippers, slingshots, boxing gloves, see-saws, tipping buckets, big wheels and fans on a grid, then drop a glass-blue marble and score as it runs to the cup. Has twenty levels with stars, an empty sandbox page with endless pieces, practice tests, undo, a follow camera and sound. Watercolour and ink on cream paper, similar to a Rube Goldberg machine or pinball.">
+<link rel="stylesheet" href="css/font.css">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="stage">
+  <div id="levels" role="group" aria-label="Where to play">
+    <button id="go-free" type="button">Sandbox</button>
+    <button id="go-map" type="button" aria-expanded="false" aria-controls="map"></button>
+    <button id="go-level" type="button"></button>
+  </div>
+  <div id="map" role="group" aria-label="Pick a level" hidden></div>
+  <div id="play">
+  <canvas id="board" aria-label="Marble run play area"></canvas>
+  <div id="score">
+    <div class="live"><span id="points">0</span><span id="times">×1</span></div>
+    <div class="best">best <span id="best">0</span></div>
+    <div id="targets"></div>
+  </div>
+  <p id="hint" role="status"></p>
+  <div id="piece-menu" class="menu" hidden>
+    <button id="move" type="button">Move</button>
+    <button id="turn" type="button" title="R">Rotate</button>
+    <button id="flip" type="button" title="F">Flip</button>
+    <button id="length" type="button">Longer</button>
+    <button id="remove" type="button" title="Delete">Remove</button>
+  </div>
+  <div id="add-menu" class="menu pieces" hidden></div>
+  <div id="result" role="status">
+    <div><div id="result-title"></div><div id="result-stars"></div></div>
+    <div id="result-points"><div id="result-sum"></div><div id="result-score"></div></div>
+    <div><div id="result-note"></div><div id="result-goal"></div></div>
+    <button id="result-next" type="button" hidden>Next level</button>
+  </div>
+  </div>
+  <div id="bar">
+    <button id="drop" type="button" title="A scored run">DROP</button>
+    <button id="test" type="button"><span>TEST</span><span class="dots"><i></i><i></i><i></i></span></button>
+    <button id="stop" type="button">STOP</button>
+    <div id="kinds" role="group" aria-label="Kinds of piece">
+      <button id="kind-basics" type="button">Ball, cup</button>
+      <button id="kind-ramps" type="button">Ramps</button>
+      <button id="kind-launch" type="button">Launchers</button>
+      <button id="kind-move" type="button">Movers</button>
+    </div>
+    <div id="tray" class="pieces" role="group" aria-label="Pieces left"></div>
+    <button id="swing" type="button" title="Swing the flipper (Space)" hidden>FLIPPER</button>
+    <button id="undo" class="icon" type="button" title="Undo (Ctrl+Z)" aria-label="Undo"><svg viewBox="0 0 32 32"><path d="M12 6 5 13l7 7M6 13h13c10 0 10 13 0 13h-6"/></svg></button>
+    <button id="redo" class="icon" type="button" title="Redo (Ctrl+Y)" aria-label="Redo"><svg viewBox="0 0 32 32"><path d="m20 6 7 7-7 7M26 13H13C3 13 3 26 13 26h6"/></svg></button>
+    <button id="starter" type="button" title="Take everything off the page">Clear<br>all</button>
+    <button id="mute" class="icon" type="button" aria-label="Mute"><svg viewBox="0 0 32 32"><path d="M4 12v8h6l8 7V5l-8 7z"/><path class="waves" d="M22 11c3 3 3 7 0 10M26 7c5 5 5 13 0 18"/><path class="cross" d="m22 12 8 8m0-8-8 8"/></svg></button>
+  </div>
+</div>
+<script src="js/config.js"></script>
+<script src="js/levels.js"></script>
+<script src="js/pieces.js"></script>
+<script src="js/machines.js"></script>
+<script src="js/physics.js"></script>
+<script src="js/scoring.js"></script>
+<script src="js/tower.js"></script>
+<script src="js/builder.js"></script>
+<script src="js/ink.js"></script>
+<script src="js/draw-pieces.js"></script>
+<script src="js/draw-machines.js"></script>
+<script src="js/draw.js"></script>
+<script src="js/camera.js"></script>
+<script src="js/sound.js"></script>
+<script src="js/controls.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

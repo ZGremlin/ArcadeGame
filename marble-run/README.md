@@ -1,0 +1,65 @@
+# Marble Run (proof of concept)
+
+**To play:** double-click `index.html`. Nothing to install, and no internet needed.
+
+## Running
+
+- **DROP** is a scored run. **TEST** is practice without a score: 3 of them, refilled each time a DROP finishes.
+- **STOP** ends a run early. A stopped run doesn't count.
+- **Space**, or the red **FLIPPER** button that takes the tray's place during a run, swings the flipper.
+
+## Levels
+
+- **Sandbox** opens as an empty page. Place the ball where it should drop from, a cup where it should land, and as many of every other piece as you like. DROP works as soon as there is a ball. **Clear all** empties the page again.
+- **Twenty levels**, slowly getting harder, each have their own start, cup and pieces. **All levels** opens the page for picking one. Reaching the cup earns one star; the score targets earn two and three. Nothing is locked.
+- Each level opens with a piece or two placed, so you can DROP right away and build on from there.
+- After a run, a pencil line shows where the marble went.
+
+## Building
+
+- Drag a piece up from the tray, or click an empty square and pick one. In the sandbox the tray has four tabs: Ball and cup, Ramps, Launchers and Movers.
+- Click a piece to move, rotate, flip or remove it. You can also just drag it. Dropping it on the tray removes it.
+- **Yellow dots** can be dragged: they aim cannons and slingshots, and a clicked ramp has one at each end.
+- Keys: **R** rotate, **F** flip, **Delete** remove, **Esc** cancel, **Ctrl+Z** undo, **Ctrl+Y** redo, **M** mute.
+- **Clear all** (or **Start over** in a level) goes back to the beginning. Undo returns yours.
+
+## Pieces
+
+| Piece | What it does |
+| --- | --- |
+| Ramp, Curve, Ski jump | Roll the marble along, turn a fall sideways, or kick it up at the end |
+| Loop | Carries the marble right round, from either side, if it arrives fast enough: a drop of about 4 squares for the small one, 6 for the big one. Too slow and it rolls back out |
+| Spring, Cannon, Slingshot, Flipper, Boxing glove | Launch the marble, twice each per run. The glove waits for the marble to land on its platform |
+| Pinwheel | Throws the marble the way it turns, and adds 1 to the multiplier |
+| See-saw | Tips under the marble. Marbles roll on best when the pivot is level with the end of a ramp |
+| Bucket | Catches the marble, then tips over and pours it out |
+| Ferris wheel | Carries the marble over the top and lets go on the other side |
+| Fan | Blows a marble that falls past it. Other pieces block the breeze |
+
+Levels 1 to 12 use ramps, pinwheels, springs, cannons and flippers. Levels 13 to 20 bring in the rest.
+
+Each level's best score, stars and tower are remembered in the browser.
+
+## Where things are
+
+| File | What it does |
+| --- | --- |
+| `js/config.js` | Every number that shapes the feel: gravity, bounce, launch speeds, points |
+| `js/levels.js` | The sandbox and the levels: start, cup, pieces and star targets |
+| `js/pieces.js`, `js/machines.js` | The first five pieces, the nine later ones, and what each does |
+| `js/physics.js` | Marble movement |
+| `js/scoring.js` | Points and multiplier |
+| `js/tower.js` | Saving in the browser |
+| `js/builder.js` | Building rules, supply limits, undo and redo |
+| `js/ink.js`, `js/draw-pieces.js`, `js/draw-machines.js`, `js/draw.js` | Drawing |
+| `js/camera.js` | Following the marble |
+| `js/sound.js` | Sounds, all made in code |
+| `js/controls.js` | Mouse, keyboard and buttons |
+| `js/main.js` | Ties it all together |
+| `make-one-file.js` | Packs the game into `../play-marble-run.html`, one file that is easy to share |
+| `tests/run-tests.js` | Automatic checks: `node tests/run-tests.js` |
+
+## Status
+
+Proof of concept done, plus round 1: three test levels, an easier flipper and the last-run line. The levels then got an opening piece each, a gentler third level, and a slim result strip that keeps the run in view. After that came the full set of twelve levels, then nine new pieces, a sandbox that starts empty and has endless pieces, and eight levels for the new pieces.
+Next is a playtest with people who haven't seen it.
