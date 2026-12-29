@@ -151,13 +151,13 @@
       hit: function (world, body, c) {
         if ((body.swingMode !== 'up' && body.swingMode !== 'hold') || c.bar.name !== 'arm' || c.ny > 0) return false;
         var m = world.marble;
-        // One swing is one hit: don't clip a marble that is already on its way.
-        if (body.swingUsed) return m.vx * c.nx + m.vy * c.ny >= 0;
+        // One swing is one hit: don't clip a marble that is already on its way, or drag it back as the arm rises.
+        if (body.swingUsed) return body.swingMode === 'up' || m.vx * c.nx + m.vy * c.ny >= 0;
         var d = body.piece.flip ? -1 : 1;
         var ex = c.px - c.bar.ax, ey = c.py - c.bar.ay, along = Math.sqrt(ex * ex + ey * ey) / C.FLIPPER_LEN;
-        var lean = (C.FLIPPER_LEAN_HINGE + (C.FLIPPER_LEAN_TIP - C.FLIPPER_LEAN_HINGE) * along) * d;
-        m.vx = C.FLIPPER_LAUNCH * lean;
-        m.vy = -C.FLIPPER_LAUNCH * Math.sqrt(1 - lean * lean);
+        var aim = MR.rad(C.FLIPPER_AIM_HINGE + (C.FLIPPER_AIM_TIP - C.FLIPPER_AIM_HINGE) * Math.min(1, along));
+        m.vx = C.FLIPPER_LAUNCH * MR.cos(aim) * d;
+        m.vy = -C.FLIPPER_LAUNCH * MR.sin(aim);
         body.swingUsed = true; body.shots--;
         world.emit('launch', body, C.FLIPPER_LAUNCH);
         return true;

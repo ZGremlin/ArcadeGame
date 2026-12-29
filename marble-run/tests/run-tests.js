@@ -37,17 +37,29 @@ check('same result at every screen speed', speeds.every(h => play(MR.starterTowe
 
 // 3. Space presses
 let ft = 0; { const r = new MR.Run(MR.starterTower(), page); while (!r.world.ending) { r.step(false); r.world.events.forEach(e => { if (!ft && e.kind === 'touch' && e.piece.type === 'flipper') ft = e.tick; }); } }
-let bonus = 0, bonusCup = 0, repeat = true, top = 0;
-let safe = 0, tried = 0;
-for (let t = ft - 80; t < ft + 100; t += 3) {
-  const a = play(MR.starterTower(), [t]), b = play(MR.starterTower(), [t], 75);
-  if (a.key !== b.key) repeat = false;
-  tried++; if (a.ending === 'cup') safe++;
-  if (a.mult >= 3) { bonus++; if (a.ending === 'cup') bonusCup++; } top = Math.max(top, a.score);
-}
-check('no Space press near the flipper loses the marble', safe === tried, safe + '/' + tried);
+let repeat = true;
+for (let t = ft - 80; t < ft + 100; t += 3) if (play(MR.starterTower(), [t]).key !== play(MR.starterTower(), [t], 75).key) repeat = false;
 check('same Space presses always give the same score', repeat);
-check('a good flip can earn x3 and still reach the cup', bonusCup > 0, 'about ' + Math.round(bonusCup * 3 / 240 * 1000) + ' ms of good timing, best ' + top);
+{ // A flip throws the marble the way the flipper points, whenever it is pressed and however the marble arrives
+  const dists = [], heights = []; let presses = 0, sides = {};
+  [false, true].forEach(flip => ['roll', 'drop'].forEach(how => {
+    const d = flip ? -1 : 1, big = Object.assign({}, page, { size: 2, start: { x: how === 'roll' ? 30 - 5 * d : 30 + d, y: 12 }, cup: { x: 62, y: 2 } });
+    const pieces = [{ id: 1, type: 'flipper', x: 30, y: 16, flip }].concat(how === 'roll' ? [{ id: 2, type: 'ramp', x: 30 - 6 * d, y: 14, w: 6, h: 2, flip }] : []);
+    let t0 = 0; { const w = new MR.World({ pieces }, big); while (!t0) { w.step(false); w.events.forEach(e => { if (!t0 && e.kind === 'touch' && e.piece.type === 'flipper') t0 = w.tick; }); } }
+    for (let k = -20; k <= 60; k += 4) {
+      const w = new MR.World({ pieces }, big); let from = null, top = 1e9, land = null; presses++;
+      while (!w.ending && land === null) {
+        w.events.length = 0; w.step(w.tick + 1 === t0 + k); const m = w.marble;
+        if (from === null && w.events.some(e => e.kind === 'launch')) from = m.x;
+        if (from !== null) { top = Math.min(top, m.y); if (m.vy > 0 && m.y > 640) land = (m.x - from) / 40 * d; }
+      }
+      if (land !== null) { dists.push(land); heights.push(16 - top / 40); (sides[how] = sides[how] || {})[flip + '|' + k] = land.toFixed(2); }
+    }
+  }));
+  const least = Math.min(...dists), most = Math.max(...dists);
+  check('a flip always throws the marble well forward, and up', dists.length === presses && least > 12 && most < 18 && Math.min(...heights) > 2.5, least.toFixed(1) + ' to ' + most.toFixed(1) + ' squares forward, ' + Math.min(...heights).toFixed(1) + ' to ' + Math.max(...heights).toFixed(1) + ' up');
+  check('a flipper facing left throws just like one facing right', Object.keys(sides).every(h => Object.keys(sides[h]).every(k => sides[h][k] === sides[h][k.replace(/^false/, 'true')] || k[0] === 't')));
+}
 
 // 4. Fast marbles against every piece. Two independent checks each step:
 //    the marble never sinks in, and its path never crosses the middle of a bar.
@@ -338,7 +350,7 @@ if (part('levels')) {
     'm-breeze': { press: [], pieces: [{ type: 'fan', x: 6, y: 8, angle: 0 }, { type: 'pinwheel', x: 10, y: 10, flip: false }, { type: 'fan', x: 11, y: 8, angle: 45 }] },
     'm-tip': { press: [], pieces: [{ type: 'bucket', x: 4, y: 6, flip: false }, { type: 'straight', x: 6, y: 10, w: 6 }, { type: 'straight', x: 12, y: 10, w: 8 }, { type: 'pinwheel', x: 21, y: 10, flip: false }] },
     'm-bend': { press: [], pieces: [{ type: 'curve', x: 29, y: 6, size: 5, flip: true }, { type: 'straight', x: 16, y: 11, w: 8 }, { type: 'ramp', x: 12, y: 11, w: 3, h: 1, flip: false }, { type: 'pinwheel', x: 8, y: 12, flip: true }] },
-    'm-flick': { press: [454], pieces: [{ type: 'ramp', x: 2, y: 7, w: 6, h: 1, flip: false }, { type: 'flipper', x: 8, y: 8, flip: false }, { type: 'pinwheel', x: 10, y: 5, flip: false }, { type: 'straight', x: 14, y: 6, w: 8 }] },
+    'm-flick': { press: [496], pieces: [{ type: 'ramp', x: 2, y: 7, w: 6, h: 1, flip: false }, { type: 'flipper', x: 8, y: 8, flip: false }, { type: 'ramp', x: 20, y: 5, w: 6, h: 0, flip: false }, { type: 'pinwheel', x: 32, y: 5, flip: false }] },
     'm-slope': { press: [], pieces: [{ type: 'jump', x: 2, y: 7, flip: false }, { type: 'jump', x: 13, y: 9, flip: false }, { type: 'ramp', x: 26, y: 8, w: 6, h: 2, flip: true }, { type: 'curve', x: 26, y: 8, size: 4, flip: true }, { type: 'pinwheel', x: 27, y: 9, flip: false }] },
     'm-punch': { press: [], pieces: [{ type: 'glove', x: 4, y: 11, tilt: 0, flip: false }, { type: 'pinwheel', x: 26, y: 23, flip: false }, { type: 'glove', x: 34, y: 18, tilt: 45, flip: false }, { type: 'ramp', x: 40, y: 12, w: 3, h: 3, flip: true }] },
     'm-balance': { press: [], pieces: [{ type: 'seesaw', x: 5, y: 10, flip: true }, { type: 'ramp', x: 9, y: 12, w: 6, h: 3, flip: false }, { type: 'straight', x: 15, y: 15, w: 8 }, { type: 'straight', x: 23, y: 15, w: 8 }, { type: 'pinwheel', x: 38, y: 19, flip: false }] },
@@ -375,6 +387,8 @@ if (part('levels')) {
   check('no start is hidden by the score or the result strip', MR.levels.slice(1).every(l => { const k = l.size || 1, x = l.start.x / k, y = l.start.y / k; return x < 6 || (x <= 24 ? y >= 3 : y >= 4.5); }));
   const mouth = l => MR.cupForm(l.cup).mouth, size = l => l.size || 1, up = f => MR.levels.slice(2).every((l, i) => f(l, MR.levels[i + 1]));
   check('pages only ever get bigger, and cups only ever get narrower', up((l, before) => size(l) >= size(before) && mouth(l) <= mouth(before)));
+  { const l = MR.level('m-flick'), t = MR.freshTower(l); let wins = 0; for (let k = 1; k < 600; k += 3) if (play(t, [k], 0, l).ending === 'cup') wins++;
+    check('the flipper level is not won by a flip alone', wins === 0, wins + ' wins'); }
   check('stars need the cup', MR.starsFor(MR.levels[1], 'left', 99999) === 0 && MR.starsFor(MR.levels[1], 'cup', 1) === 1);
 }
 // 8. The one-file copy matches the game
