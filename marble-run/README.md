@@ -11,7 +11,7 @@
 ## Levels
 
 - **Sandbox** opens as an empty page. Place the ball where it should drop from, a cup where it should land, and as many of every other piece as you like. DROP works as soon as there is a ball. **Clear all** empties the page again. Its page is three times as wide and tall as a level's.
-- **Thirty levels**, steadily harder: the pages get bigger, the cups get smaller and it takes more pieces to get there (one or two in level 1, eight or more by level 26). **All levels** opens the page for picking one. Reaching the cup earns one star; the score targets earn two and three. Nothing is locked.
+- **Thirty levels**, steadily harder: the pages get bigger, the cups get smaller and it takes more pieces to get there (one or two in level 1, seven to nine at the very least from level 26). **All levels** opens the page for picking one. Reaching the cup earns one star; the score targets earn two and three. Nothing is locked.
 - Each level opens with a piece or two placed, so you can DROP right away and build on from there.
 - After a run, a pencil line shows where the marble went.
 
