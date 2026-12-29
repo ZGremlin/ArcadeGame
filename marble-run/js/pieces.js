@@ -33,15 +33,23 @@
     // The ball and the cup. The sandbox has one of each to place; a level has its own. The marble never "hits" these as pieces.
     ball: { // { x, y } : the middle of the marble before it drops
       label: 'Ball', group: 'basics', fixture: true, launches: 0, bounce: 0,
-      valid: function (p) { return p.x >= 1 && p.x < C.COLS && p.y >= 1 && p.y < C.ROWS; },
+      valid: function (p, page) { return p.x >= 1 && p.x < page.cols && p.y >= 1 && p.y < page.rows; },
       bars: function (p) { return [bar(p.x * G, p.y * G, p.x * G, p.y * G, C.MARBLE_R + 3)]; },
       turns: function () { return []; }, mirror: function () { return null; }
     },
-    cup: { // { x, y } : the middle of its mouth
-      label: 'Cup', group: 'basics', fixture: true, launches: 0, bounce: 0.2,
+    cup: { // { x, y, shape, size } : the middle of its mouth. Without a shape or size: a large funnel
+      label: 'Cup', group: 'basics', fixture: true, launches: 0, bounce: 0.2, sizes: [3, 2, 1],
+      fresh: { shape: 'funnel', size: 3 },
+      valid: function (p) {
+        return (p.shape === undefined || MR.cupShapes.indexOf(p.shape) >= 0) && (p.size === undefined || MR.pieceTypes.cup.sizes.indexOf(p.size) >= 0);
+      },
       bars: function (p) { return MR.cupBars(p); },
-      room: function (p) { return [bar(p.x * G - 66, p.y * G, p.x * G + 66, p.y * G, 4)]; },
-      turns: function () { return []; }, mirror: function () { return null; }
+      room: function (p) { var a = MR.cupForm(p).mouth; return [bar(p.x * G - a, p.y * G, p.x * G + a, p.y * G, 4)]; },
+      turns: function (p) { // "turning" a cup steps through its shapes
+        var now = MR.cupShapes.indexOf(p.shape || 'funnel');
+        return [1, 2, 3].map(function (n) { return { shape: MR.cupShapes[(now + n) % 4] }; });
+      },
+      mirror: function () { return null; }
     },
     ramp: { // { x, y, w, h, flip } : (x,y) is the high end
       label: 'Ramp', group: 'ramps', launches: 0, track: true,
@@ -50,6 +58,13 @@
         return [bar(p.x * G, p.y * G, (p.x + dx) * G, (p.y + p.h) * G, C.RAMP_R)];
       },
       bounce: C.RAMP_BOUNCE
+    },
+    straight: { // { x, y, w } : flat, w squares long; (x,y) is the left end. Makes smooth joins
+      label: 'Straight', group: 'ramps', launches: 0, track: true, joins: true, bounce: C.RAMP_BOUNCE,
+      fresh: { w: 4 }, lengths: [1, 2, 3, 4, 5, 6, 7, 8],
+      valid: function (p) { return MR.pieceTypes.straight.lengths.indexOf(p.w) >= 0; },
+      bars: function (p) { return [bar(p.x * G, p.y * G, (p.x + p.w) * G, p.y * G, C.RAMP_R)]; },
+      turns: function () { return []; }, mirror: function () { return null; }
     },
 
     pinwheel: { // { x, y, flip } : turns clockwise, or the other way when flipped
@@ -150,16 +165,45 @@
     }
   };
 
+  // ---- Cups ----
+  // Four shapes in three sizes. Each form is measured from the middle of the mouth, in pixels:
+  // mouth (half its width), walls (its solid lines: x, y, x, y, thickness), low (how tall it is), and
+  // in (the marble has landed once it is this deep, above this floor and this close to the middle).
+  // draw-pieces.js draws the same numbers, so what you see is what the marble hits.
+  MR.cupShapes = ['funnel', 'mug', 'goblet', 'bottle'];
+  function both(list) { // the left side, and the same again on the right
+    return list.concat(list.map(function (w) { return [-w[0], w[1], -w[2], w[3], w[4]]; }));
+  }
+  var FORMS = {
+    funnel: function (size) {
+      var a = [34, 48, 66][size - 1], n = [18, 20, 22][size - 1];
+      return { mouth: a, neck: n, low: 101, in: [50, 96, n],
+        walls: [[-a, 0, -n, 44, 4], [a, 0, n, 44, 4], [-n, 44, -n, 92, 4], [n, 44, n, 92, 4], [-n - 12, 96, n + 12, 96, 5]] };
+    },
+    mug: function (size) {
+      var a = [30, 42, 56][size - 1];
+      return { mouth: a, low: 71, in: [28, 66, a],
+        walls: both([[-a, 0, -a + 3, 62, 4]]).concat([[-a + 3, 66, a - 3, 66, 5],   // then the handle, which slopes so nothing rests on it
+          [a, 12, a + 19, 24, 3.5], [a + 19, 24, a + 17, 42, 3.5], [a + 17, 42, a - 2, 52, 3.5]]) };
+    },
+    goblet: function (size) {
+      var a = [32, 44, 60][size - 1];
+      return { mouth: a, low: 101, in: [20, 50, a],
+        walls: both([[-a, 0, -a * 0.93, 20, 4], [-a * 0.93, 20, -a * 0.62, 40, 4], [-a * 0.62, 40, 0, 50, 4], [0, 86, -26, 96, 5]]).concat([[0, 50, 0, 86, 4]]) };
+    },
+    bottle: function (size) {
+      var a = [24, 30, 38][size - 1], b = a + 16;
+      return { mouth: a, body: b, low: 101, in: [42, 96, b],
+        walls: both([[-a, 0, -a, 42, 4], [-a, 42, -b, 62, 4], [-b, 62, -b, 94, 4]]).concat([[-b, 96, b, 96, 5]]) };
+    }
+  };
+  MR.cupForm = function (cup) { return FORMS[cup.shape || 'funnel'](cup.size || 3); };
   MR.cupBars = function (cup) {
     var x = cup.x * G, y = cup.y * G;
-    return [
-      bar(x - 66, y, x - 22, y + 44, 4), bar(x + 66, y, x + 22, y + 44, 4),
-      bar(x - 22, y + 44, x - 22, y + 92, 4), bar(x + 22, y + 44, x + 22, y + 92, 4),
-      bar(x - 34, y + 96, x + 34, y + 96, 5)
-    ];
+    return MR.cupForm(cup).walls.map(function (w) { return bar(x + w[0], y + w[1], x + w[2], y + w[3], w[4]); });
   };
   MR.inCup = function (cup, x, y) {
-    var cx = cup.x * G, cy = cup.y * G;
-    return y > cy + 50 && y < cy + 96 && x > cx - 22 && x < cx + 22;
+    var cx = cup.x * G, cy = cup.y * G, f = MR.cupForm(cup).in;
+    return y > cy + f[0] && y < cy + f[1] && x > cx - f[2] && x < cx + f[2];
   };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -1,10 +1,12 @@
 // Automatic checks. You never need this to play.
 // To run it: node tests/run-tests.js
+// Or one part at a time, side by side: node tests/run-tests.js pieces   (or: basics, joins, building, levels)
 'use strict';
 const path = require('path'), fs = require('fs'), J = path.join(__dirname, '..', 'js');
-['config', 'levels', 'pieces', 'machines', 'physics', 'scoring', 'tower'].forEach(f => require(path.join(J, f + '.js')));
+['config', 'levels', 'pieces', 'machines', 'physics', 'scoring', 'tower', 'builder'].forEach(f => require(path.join(J, f + '.js')));
 const MR = globalThis.MR, C = MR.config;
 let failed = 0;
+const only = process.argv[2], part = name => !only || only === name;
 // A page with a fixed start and cup and endless pieces, for trying pieces out
 const endless = {}; Object.keys(MR.pieceTypes).forEach(t => { if (!MR.pieceTypes[t].fixture) endless[t] = Infinity; });
 const page = { id: 'page', name: 'Test page', start: { x: 2, y: 1 }, cup: { x: 29, y: 14 }, supply: endless }, from = (x, y) => Object.assign({}, page, { start: { x, y } });
@@ -82,16 +84,18 @@ MR.springAngles.forEach(tilt => shapes.push(['spring', [{ type: 'spring', x: 16,
   shapes.push(['squeeze', [{ type: 'seesaw', x: 16, y: 9, flip }, { type: 'ramp', x: 13, y: 11, w: 6, h: 0, flip: false }]]);
   shapes.push(['squeeze', [{ type: 'seesaw', x: 16, y: 9, flip }, { type: 'ramp', x: 13, y: 7, w: 6, h: 0, flip: false }]]);
 });
-shapes.push(['cup', []]);
+MR.cupShapes.forEach(shape => [1, 2, 3].forEach(size => shapes.push(['cup: ' + shape, [], { shape, size }])));
+[1, 4, 8].forEach(w => shapes.push(['straight', [{ type: 'straight', x: 16 - (w >> 1), y: 9, w }]]));
 
 const tally = {};
-shapes.forEach(([name, pieces]) => {
+if (part('pieces')) shapes.forEach(([name, pieces, cup]) => {
+  const place = cup ? Object.assign({}, page, { cup: Object.assign({}, page.cup, cup) }) : page;
   pieces.forEach((p, i) => { p.id = i + 1; });
   const cx = pieces.length ? 16 * 40 : page.cup.x * 40, cy = pieces.length ? 9 * 40 : page.cup.y * 40 + 40;
   const t = tally[name] = tally[name] || { shots: 0, hits: 0, deep: 0, crossed: 0, worst: 0 };
   for (let a = 0; a < 360; a += 10) for (let off = -100; off <= 100; off += 20) for (const speed of [C.MAX_SPEED, 9000]) for (const spent of [false, true]) {
     if (spent && !['spring', 'cannon', 'flipper', 'sling', 'glove'].includes(name)) continue;
-    const w = new MR.World({ pieces }, page), r = a * Math.PI / 180, dx = Math.cos(r), dy = Math.sin(r);
+    const w = new MR.World({ pieces }, place), r = a * Math.PI / 180, dx = Math.cos(r), dy = Math.sin(r);
     if (spent) w.bodies.forEach(b => { b.shots = 0; });
     w.marble = { x: cx - dx * 200 - dy * off, y: cy - dy * 200 + dx * off, vx: dx * speed, vy: dy * speed, spin: 0 };
     if (w.bodies.some(b => b.bars.some(s => depth(w.marble, s) > 0))) continue;
@@ -116,11 +120,60 @@ Object.keys(tally).forEach(n => { const t = tally[n];
   check('fast marbles never pass through: ' + n, t.deep === 0 && t.crossed === 0 && t.hits > 0, t.hits + ' hits, deepest overlap ' + t.worst.toFixed(3) + ' px, crossings ' + t.crossed); });
 
 // 5. Rules
-{
+if (part('joins')) {
   const kinds = { spring: { type: 'spring', id: 1, x: 2, y: 10, tilt: 0 }, cannon: { type: 'cannon', id: 1, x: 2, y: 5, angle: 90, power: 3 } };
   Object.keys(kinds).forEach(k => { const w = new MR.World({ pieces: [kinds[k]] }, page); let n = 0;
     while (!w.ending) { w.events.length = 0; w.step(false); n += w.events.filter(e => e.kind === 'launch').length; }
     check(k + ' launches exactly 2 times', n === 2, n + ', then: ' + w.ending); });
+  // Straight pieces: rolling on from, or onto, any other track without a hop or a jolt
+  {
+    const L = { id: 'j', size: 2, start: { x: 5, y: 2 }, supply: endless }, res = [], bad = [];
+    const roll = (name, pieces, x, y, vx, vy, seamX, wide) => {      // set a marble rolling and watch its height above the track near the seam
+      pieces.forEach((p, i) => { p.id = i + 1; });
+      const w = new MR.World({ pieces }, L); w.marble = { x, y, vx, vy, spin: 0 }; let hop = 0, was = 0, now = 0, crossed = false;
+      for (let i = 0; i < 1200 && !w.ending; i++) {
+        const before = Math.hypot(w.marble.vx, w.marble.vy); w.events.length = 0; w.step(false);
+        const m = w.marble, near = Math.abs(m.x - seamX) < (wide || 60);
+        if (near) { const gap = Math.min(...w.bodies.map(b => Math.min(...b.bars.map(s => -depth(m, s))))); hop = Math.max(hop, gap); if (!was) was = before; now = Math.hypot(m.vx, m.vy); }
+        if ((m.x - seamX) * Math.sign(vx) > 20) crossed = true;
+      }
+      res.push(hop); if (!crossed || hop > 2 || now < was * 0.9) bad.push(name + ' hop ' + hop.toFixed(1) + ' speed ' + was.toFixed(0) + '>' + now.toFixed(0) + (crossed ? '' : ' STUCK'));
+    };
+    const lift = 17, on = (x, y) => [x * 40, y * 40 - lift];
+    MR.rampShapes.forEach(s => {                               // down a ramp onto a straight, both ways round
+      const a = Math.atan2(s.h, s.w), v = 260;
+      [1, -1].forEach(d => {
+        const ex = 20 + d * s.w, x = (20 + d * s.w * 0.6) * 40 + Math.sin(a) * lift * d, y = (10 + s.h * 0.6) * 40 - Math.cos(a) * lift;
+        roll('ramp ' + s.w + 'x' + s.h, [{ type: 'ramp', x: 20, y: 10, w: s.w, h: s.h, flip: d < 0 }, { type: 'straight', x: d > 0 ? ex : ex - 6, y: 10 + s.h, w: 6 }], x, y, d * v * Math.cos(a), v * Math.sin(a), ex * 40);
+      });
+    });
+    [2, 3, 4, 5].forEach(size => roll('curve ' + size, [{ type: 'curve', x: 20, y: 10, size, flip: false }, { type: 'straight', x: 20 + size, y: 10 + size, w: 6 }], 20 * 40 + 18, 9 * 40, 0.01, 200, (20 + size) * 40));
+    roll('straight', [{ type: 'straight', x: 16, y: 10, w: 4 }, { type: 'straight', x: 20, y: 10, w: 4 }], ...on(17, 10), 250, 0, 800);
+    [2, 3].forEach(size => roll('loop ' + size, [{ type: 'straight', x: 14, y: 12, w: 8 - size - 0 }, { type: 'loop', x: 22, y: 12, size }], ...on(15, 12), 700, 0, (22 - size) * 40, 30));   // further in, the ring's opening is overhead
+    roll('flipper', [{ type: 'straight', x: 14, y: 12, w: 6 }, { type: 'flipper', x: 20, y: 12, flip: false }], ...on(16, 12), 250, 0, 800);
+    check('a straight joins ramps, curves, loops, flippers and other straights with no bump', !bad.length, bad.length ? bad.join('; ') : res.length + ' joins, highest hop ' + Math.max(...res).toFixed(2) + ' px');
+    const far = play({ pieces: [{ id: 1, type: 'ramp', x: 4, y: 4, w: 6, h: 2, flip: false }, { id: 2, type: 'straight', x: 10, y: 6, w: 8 }, { id: 3, type: 'straight', x: 18, y: 6, w: 8 }, { id: 4, type: 'straight', x: 26, y: 6, w: 8 }] }, [], 0, L);
+    check('one ramp carries the marble along three long straights', far.touched === 4 && far.ending === 'left', 'touched ' + far.touched);
+  }
+  // Cups: each one catches a marble dropped in, and none lets a marble rest on it for good
+  {
+    const worst = [], stuck = [];
+    MR.cupShapes.forEach(shape => [1, 2, 3].forEach(size => {
+      const l = Object.assign({}, page, { cup: { x: 16, y: 10, shape, size } }), a = MR.cupForm(l.cup).mouth; let miss = 0;
+      for (let dx = -a - 40.5; dx <= a + 41; dx += 1) [0, 40, -90].forEach(vx => {
+        const w = new MR.World({ pieces: [] }, l); w.marble.x = 640 + dx; w.marble.y = 250; w.marble.vx = vx; w.stillX = -99;
+        while (!w.ending) w.step(false);
+        if (!vx && Math.abs(dx) < a - 14 && w.ending !== 'cup') miss++;
+        if (w.ending === 'stopped' || w.ending === 'time') stuck.push(shape + size + ' at ' + dx + '/' + vx);
+      });
+      if (miss) worst.push(shape + size + ' missed ' + miss);
+    }));
+    check('every cup catches a marble dropped into it', !worst.length, worst.join('; '));
+    check('no marble gets stuck on a cup', !stuck.length, stuck.slice(0, 8).join('; '));
+    const wide = MR.cupShapes.map(shape => [3, 2, 1].map(size => MR.cupForm({ shape, size }).mouth * 2));
+    check('cups get narrower from large to small, never less than two marbles wide', wide.every(w => w[0] > w[1] && w[1] > w[2] && w[2] >= C.MARBLE_R * 4), JSON.stringify(wide));
+    check('an old cup is still the large funnel', JSON.stringify(MR.cupBars({ x: 9, y: 9 })) === JSON.stringify(MR.cupBars({ x: 9, y: 9, shape: 'funnel', size: 3 })));
+  }
   // The machines, each doing its one job
   const at = (pieces, x, y) => { pieces.forEach((p, i) => { p.id = i + 1; }); const r = new MR.Run({ pieces }, from(x, y)), log = {}; let top = 1e9;
     while (!r.world.ending) { r.step(false); r.world.events.forEach(e => { log[e.kind] = (log[e.kind] || 0) + 1; }); if (log.catch) top = Math.min(top, r.world.marble.y); }
@@ -169,8 +222,7 @@ Object.keys(tally).forEach(n => { const t = tally[n];
   check('no randomness or clock in movement or scoring', !/Math\.random|Date|performance/.test(src));
 }
 // 6. Building
-{
-  require(path.join(J, 'builder.js'));
+if (part('building')) {
   const copy = o => JSON.parse(JSON.stringify(o)), snap = b => JSON.stringify(b.tower);
   const s = new MR.Builder(MR.starterTower(), page);
   check('the starter tower follows the building rules', s.tower.pieces.every(p => s.fits(p)));
@@ -184,12 +236,12 @@ Object.keys(tally).forEach(n => { const t = tally[n];
   const box = MR.levels[0], mv = new MR.Builder(MR.freshTower(box), box), P = (type, x, y) => ({ id: -1, type, x, y });
   check('the sandbox opens empty: no ball, no cup, no pieces', mv.tower.pieces.length === 0 && mv.start() === null && mv.cup() === null);
   mv.add({ id: 1, type: 'ramp', x: 5, y: 5, w: 6, h: 0, flip: false });
-  const cupIn = mv.add(P('cup', 29, 14)), odd = [[8, 5], [29, 15], [29, 16], [28, 15], [0, 3], [32, 3], [5, 18], [5, 0]].filter(q => mv.fits(P('ball', q[0], q[1])));
+  const cupIn = mv.add(P('cup', 29, 14)), odd = [[8, 5], [29, 15], [29, 16], [28, 15], [0, 3], [96, 3], [5, 54], [5, 0]].filter(q => mv.fits(P('ball', q[0], q[1])));
   check('the ball can not go on a piece, in the cup or off the page', cupIn && !odd.length, JSON.stringify(odd));
   const noBall = mv.start() === null, ball = mv.add(P('ball', 20, 3));
   check('the ball and cup go where the player puts them, one of each', noBall && ball && !mv.add(P('ball', 24, 3)) && !mv.add(P('cup', 10, 12)) && new MR.World(mv.tower, box).marble.x === 800 && new MR.World(mv.tower, box).cup.x === 29);
   check('nothing can go on a placed ball or cup', !mv.fits({ id: 9, type: 'pinwheel', x: 20, y: 3, flip: false }) && !mv.fits({ id: 9, type: 'pinwheel', x: 29, y: 14, flip: false }) && mv.fits({ id: 9, type: 'pinwheel', x: 2, y: 1, flip: false }));
-  check('a cup stays whole on the page', !mv.change(cupIn.id, { x: 1 }) && !mv.change(cupIn.id, { y: 16 }) && mv.change(cupIn.id, { x: 20, y: 12 }));
+  check('a cup stays whole on the page', !mv.change(cupIn.id, { x: 1 }) && !mv.change(cupIn.id, { y: 52 }) && mv.change(cupIn.id, { x: 20, y: 12 }));
   check('a ball dropped over a placed cup lands in it', play(mv.tower, [], 0, box).ending === 'cup');
   mv.remove(cupIn.id); check('without a cup the marble just runs off the page', play(mv.tower, [], 0, box).ending === 'left');
   mv.undo(); mv.remove(ball.id); const gone = mv.start() === null; mv.undo();
@@ -206,14 +258,15 @@ Object.keys(tally).forEach(n => { const t = tally[n];
   let undoOk = true, legal = true, sameOrder = true, sameSpeed = true, deep = 0, crossed = 0, sag = 0, runs = 0, cups = 0; const ends = {};
   for (let g = 0; g < 400; g++) {
     const lv = g % 2 ? MR.levels[0] : MR.levels[(g / 2) % MR.levels.length], b = new MR.Builder(g % 4 === 1 ? page2() : g % 4 ? { pieces: [] } : MR.freshTower(lv), lv), states = [snap(b)], types = Object.keys(MR.pieceTypes);
+    const big = g % 8 === 3, wide = big ? 96 : 32, tall = big ? 54 : 18;   // some sandbox builds sprawl over the whole big page
     for (let k = 0; k < 40; k++) {
       const was = snap(b), any = b.tower.pieces[rnd(b.tower.pieces.length || 1)], what = rnd(8);
-      if (what < 4 || !any) { const f = b.fitNear(types[rnd(types.length)], rnd(33), rnd(19)); if (f) b.add(f); }
+      if (what < 4 || !any) { const f = b.fitNear(types[rnd(types.length)], rnd(wide + 1), rnd(tall + 1)); if (f) b.add(f); }
       else if (what === 4) { const t = MR.edits.turns(any); if (t.length) b.change(any.id, t[rnd(t.length)]); }
       else if (what === 5) { if (MR.edits.flip(any)) b.change(any.id, MR.edits.flip(any)); }
-      else if (what === 6) b.change(any.id, { x: rnd(33), y: rnd(19) });
+      else if (what === 6) b.change(any.id, { x: rnd(wide + 1), y: rnd(tall + 1) });
       else if (MR.canAim(any)) b.change(any.id, { angle: rnd(91) * 2, power: rnd(21) });
-      else if (any.type === 'ramp') MR.edits.rampEnd(any, !!rnd(2), rnd(1280), rnd(720)).slice(0, 5).some(o => b.change(any.id, o.to));
+      else if (any.type === 'ramp' || any.type === 'straight') MR.edits.rampEnd(any, !!rnd(2), rnd(1280), rnd(720)).slice(0, 5).some(o => b.change(any.id, o.to));
       if (snap(b) !== was) states.push(snap(b));
     }
     if (!b.tower.pieces.every(p => b.fits(p)) || types.some(t => b.left(t) < 0)) legal = false;
@@ -240,6 +293,23 @@ Object.keys(tally).forEach(n => { const t = tally[n];
   check('building in a different order gives the same score', sameOrder);
   check('random towers score the same at another screen speed', sameSpeed);
 
+  // Pages of different sizes
+  [1, 1.5, 2, 3].forEach(size => {
+    const l = { id: 'p' + size, size, start: { x: 2, y: 2 }, cup: { x: 9, y: 9 }, supply: endless }, g = MR.pageOf(l), b = new MR.Builder({ pieces: [] }, l), w = g.cols, h = g.rows;
+    const inn = [[w - 4, h - 1], [0, h - 1], [w - 4, 4]].every(q => b.fits(Object.assign(P('straight', q[0], q[1]), { w: 4 }))), out = [[w - 3, 5], [4, h + 1]].some(q => b.fits(Object.assign(P('straight', q[0], q[1]), { w: 4 })));
+    const run = play({ pieces: [] }, [], 0, l);
+    check('a page ' + size + ' times the size ends where it should', w === Math.round(w) && h === Math.round(h) && inn && !out && run.ending === 'left' && run.world.marble.y > g.h && run.world.marble.y < g.h + 30, w + ' x ' + h);
+  });
+  // A straight piece clicks onto the ends of other track, and stretches from either end
+  {
+    const b = new MR.Builder({ pieces: [] }, page), S4 = Object.assign(P('straight', 0, 0), { w: 4 });
+    b.add({ type: 'ramp', x: 5, y: 5, w: 6, h: 2, flip: false }); b.add({ type: 'curve', x: 20, y: 5, size: 3, flip: true }); b.add({ type: 'flipper', x: 24, y: 12, flip: false });
+    const m = (x, y) => JSON.stringify(b.magnet(S4, x, y));
+    check('a straight clicks onto a ramp, a curve and a flipper', m(11.6, 7.5) === '{"x":11,"y":7}' && m(13.4, 8.3) === '{"x":13,"y":8}' && m(19.7, 12.4) === '{"x":20,"y":12}' && m(1.2, 10) === 'null', [m(11.6, 7.5), m(13.4, 8.3), m(19.7, 12.4)].join(' '));
+    const s = b.add(Object.assign(P('straight', 2, 14), { w: 4 })), pull = (high, x) => b.change(s.id, MR.edits.rampEnd(copy(b.find(s.id)), high, x * 40, 0)[0].to) && [b.find(s.id).x, b.find(s.id).w].join();
+    check('a straight stretches from either end, 1 to 8 squares', pull(false, 9.1) === '2,7' && pull(false, 30) === '2,8' && pull(true, 8.8) === '9,1' && pull(true, 5) === '5,5');
+  }
+
   // Damaged or old saves
   const store = {}; globalThis.localStorage = { getItem: k => k in store ? store[k] : null, setItem: (k, v) => { store[k] = v; } };
   const bad = ['{', 'null', '{"pieces":[{"type":"ramp"}]}', '{"pieces":[{"id":1,"type":"toString","x":1,"y":1}]}', '{"pieces":[{"id":1,"type":"ramp","x":1,"y":1,"w":5,"h":9}]}',
@@ -250,38 +320,46 @@ Object.keys(tally).forEach(n => { const t = tally[n];
   const mine = MR.starterTower(); mine.pieces[0].x = 0; const kept = old(mine), moved = old(Object.assign({ start: { x: 20, y: 3 } }, mine));
   const s2 = MR.starterTower(); Object.assign(s2.pieces[5], { x: 21 }); Object.assign(s2.pieces[6], { x: 24, y: 13, angle: 76, power: 4 }); Object.assign(s2.pieces[7], { x: 22, y: 8, flip: true });
   check('an old untouched starter tower makes way for the empty page', old(MR.starterTower()) === null && old(s2) === null);
-  check('a tower you built yourself is kept, with its ball and cup', kept && kept.pieces.length === 10 && new MR.Builder(kept, box).start().x === 2 && new MR.Builder(moved, box).start().x === 20 && play(kept, [], 0, box).key === play(mine).key);
+  check('a tower you built yourself is kept, with its ball and cup', kept && kept.pieces.length === 10 && new MR.Builder(kept, box).start().x === 2 && new MR.Builder(moved, box).start().x === 20 && play(kept, [], 0, Object.assign({}, box, { size: 1 })).key === play(mine).key);
   check('an odd old start is ignored', old(Object.assign({ start: { x: 99, y: 'a' } }, mine)) === null);
   MR.storage.saveTower(box, { pieces: [] }); check('a cleared page stays cleared', MR.storage.loadTower(box).pieces.length === 0);
-  const all = new MR.Builder({ pieces: [] }, box); Object.keys(MR.pieceTypes).forEach((t, i) => all.add(all.fitNear(t, 3 + (i % 6) * 5, 3 + Math.floor(i / 6) * 5)));
-  MR.storage.saveTower(box, all.tower); check('all fourteen pieces, the ball and the cup save and load', all.tower.pieces.length === 16 && JSON.stringify(MR.storage.loadTower(box)) === snap(all), all.tower.pieces.length);
+  const all = new MR.Builder({ pieces: [] }, box); Object.keys(MR.pieceTypes).forEach((t, i) => all.add(all.fitNear(t, 4 + (i % 6) * 14, 4 + Math.floor(i / 6) * 16)));
+  MR.storage.saveTower(box, all.tower); check('all fifteen pieces, the ball and the cup save and load', all.tower.pieces.length === 17 && JSON.stringify(MR.storage.loadTower(box)) === snap(all), all.tower.pieces.length);
   MR.storage.saveTower(MR.levels[0], e.tower); check('a tower saves and loads unchanged', JSON.stringify(MR.storage.loadTower(MR.levels[0])) === snap(e));
 }
 // 7. Levels: an answer worth three stars exists for each, and always scores the same
-{
-  const R = (x, y, w, h, flip) => ({ type: 'ramp', x, y, w, h, flip: !!flip }), W = (x, y, flip) => ({ type: 'pinwheel', x, y, flip: !!flip }), S = (x, y, tilt) => ({ type: 'spring', x, y, tilt }),
-    N = (x, y, angle, power) => ({ type: 'cannon', x, y, angle, power }), F = (x, y, flip) => ({ type: 'flipper', x, y, flip: !!flip });
+if (part('levels')) {
   const answers = {
-    steps: { press: [], pieces: [W(4, 5), R(10, 4, 6, 0, true), R(12, 8, 6, 0), R(22, 9, 6, 0, true)] },
-    longshot: { press: [155], pieces: [{ type: 'cannon', x: 22, y: 13, angle: 136, power: 14 }, W(2, 9, true), R(14, 10, 6, 3), { type: 'flipper', x: 22, y: 6, flip: true }, R(7, 4, 3, 2, true)] },
-    'bounce-up': { press: [], pieces: [S(2, 9, 30), W(8, 4, true), S(8, 10, 15), R(7, 4, 3, 2, true), R(18, 2, 6, 4, true)] },
-    'spin': { press: [], pieces: [W(4, 5), R(5, 3, 6, 0), W(14, 17)] },
-    'switchback': { press: [], pieces: [W(25, 13, true), R(19, 10, 3, 0), R(24, 10, 3, 3), R(14, 7, 6, 1)] },
-    'round-trip': { press: [], pieces: [R(8, 2, 3, 2, true), R(8, 12, 3, 0), W(5, 2), W(13, 7)] },
-    'big-jump': { press: [], pieces: [S(3, 6, 30), W(18, 9), R(19, 6, 6, 1), R(32, 7, 6, 1, true)] },
-    'flick': { press: [712], pieces: [W(4, 4), R(7, 4, 6, 3), R(17, 1, 6, 2, true), F(15, 6, true)] },
-    'hop': { press: [621], pieces: [S(28, 11, -30), R(16, 7, 3, 2), F(16, 7, true), W(29, 8), W(10, 9)] },
-    'sky': { press: [], pieces: [N(21, 10, 102, 4), S(17, 9, -15), W(10, 3), R(20, 7, 6, 4)] },
-    'small': { press: [], pieces: [N(3, 7, 24, 13), R(30, 3, 3, 2, true), S(6, 7, 45)] },
-    'tour': { press: [1384], pieces: [N(15, 14, 156, 0), S(31, 14, -30), S(28, 14, -45), F(9, 15), W(11, 12), W(23, 14)] },
-    'balance': { press: [], pieces: [{ type: 'ramp', x: 9, y: 11, w: 3, h: 1, flip: true }, { type: 'pinwheel', x: 13, y: 4, flip: false }, { type: 'seesaw', x: 11, y: 9, flip: true }, { type: 'ramp', x: 17, y: 7, w: 3, h: 2, flip: true }, { type: 'seesaw', x: 19, y: 5, flip: true }] },
-    'tip': { press: [], pieces: [{ type: 'ramp', x: 0, y: 5, w: 6, h: 2, flip: false }, { type: 'pinwheel', x: 9, y: 9, flip: false }, { type: 'bucket', x: 11, y: 7, flip: false }, { type: 'ramp', x: 21, y: 10, w: 6, h: 2, flip: true }, { type: 'ramp', x: 10, y: 9, w: 3, h: 1, flip: false }] },
-    'slope': { press: [], pieces: [{ type: 'jump', x: 2, y: 6, flip: false }, { type: 'ramp', x: 20, y: 10, w: 6, h: 1, flip: true }, { type: 'pinwheel', x: 18, y: 14, flip: false }, { type: 'curve', x: 6, y: 1, size: 5, flip: false }, { type: 'ramp', x: 11, y: 12, w: 6, h: 2, flip: false }, { type: 'jump', x: 7, y: 13, flip: false }] },
-    'breeze': { press: [], pieces: [{ type: 'pinwheel', x: 8, y: 6, flip: false }, { type: 'ramp', x: 15, y: 11, w: 6, h: 1, flip: false }, { type: 'fan', x: 18, y: 9, angle: 270 }, { type: 'fan', x: 21, y: 9, angle: 270 }, { type: 'fan', x: 9, y: 5, angle: 0 }, { type: 'ramp', x: 8, y: 2, w: 6, h: 3, flip: false }] },
-    'wheel': { press: [], pieces: [{ type: 'ferris', x: 15, y: 11, flip: false }, { type: 'ramp', x: 1, y: 9, w: 6, h: 2, flip: false }, { type: 'ramp', x: 4, y: 10, w: 6, h: 1, flip: false }, { type: 'pinwheel', x: 6, y: 6, flip: false }, { type: 'ramp', x: 11, y: 7, w: 6, h: 2, flip: true }, { type: 'ferris', x: 19, y: 6, flip: false }, { type: 'pinwheel', x: 12, y: 13, flip: false }] },
-    'punch': { press: [], pieces: [{ type: 'ramp', x: 32, y: 5, w: 6, h: 2, flip: true }, { type: 'glove', x: 4, y: 14, tilt: 45, flip: false }, { type: 'spring', x: 16, y: 11, tilt: 0 }, { type: 'pinwheel', x: 25, y: 5, flip: false }, { type: 'glove', x: 12, y: 14, tilt: 45, flip: false }, { type: 'ramp', x: 30, y: 3, w: 3, h: 1, flip: true }] },
-    'sling': { press: [], pieces: [{ type: 'sling', x: 17, y: 4, angle: 38, power: 4 }, { type: 'sling', x: 5, y: 14, angle: 64, power: 18 }, { type: 'ramp', x: 20, y: 1, w: 3, h: 3, flip: false }, { type: 'ramp', x: 15, y: 0, w: 3, h: 2, flip: false }, { type: 'pinwheel', x: 22, y: 7, flip: false }] },
-    'fair': { press: [], pieces: [{ type: 'glove', x: 3, y: 10, tilt: 30, flip: false }, { type: 'pinwheel', x: 4, y: 5, flip: false }, { type: 'ferris', x: 20, y: 12, flip: false }, { type: 'curve', x: 10, y: 2, size: 4, flip: true }, { type: 'fan', x: 29, y: 9, angle: 225 }, { type: 'loop', x: 10, y: 12, size: 2 }, { type: 'curve', x: 13, y: 10, size: 4, flip: false }, { type: 'pinwheel', x: 12, y: 5, flip: true }, { type: 'fan', x: 15, y: 10, angle: 0 }] }
+    'm-steps': { press: [], pieces: [{ type: 'ramp', x: 2, y: 3, w: 6, h: 2, flip: false }, { type: 'ramp', x: 10, y: 7, w: 6, h: 4, flip: false }, { type: 'pinwheel', x: 18, y: 12, flip: false }] },
+    'm-longshot': { press: [], pieces: [{ type: 'cannon', x: 27, y: 13, angle: 132, power: 20 }, { type: 'straight', x: 15, y: 4, w: 5 }, { type: 'pinwheel', x: 0, y: 7, flip: false }] },
+    'm-sling': { press: [], pieces: [{ type: 'sling', x: 5, y: 12, angle: 40, power: 20 }, { type: 'pinwheel', x: 20, y: 4, flip: false }, { type: 'spring', x: 9, y: 5, tilt: 45 }] },
+    'm-bounce': { press: [], pieces: [{ type: 'spring', x: 3, y: 12, tilt: 30 }, { type: 'spring', x: 14, y: 10, tilt: -30 }, { type: 'pinwheel', x: 11, y: 4, flip: true }] },
+    'm-gap': { press: [], pieces: [{ type: 'ramp', x: 2, y: 5, w: 6, h: 1, flip: false }, { type: 'pinwheel', x: 9, y: 6, flip: false }, { type: 'straight', x: 11, y: 7, w: 8 }] },
+    'm-breeze': { press: [], pieces: [{ type: 'fan', x: 6, y: 8, angle: 0 }, { type: 'pinwheel', x: 10, y: 10, flip: false }, { type: 'fan', x: 11, y: 8, angle: 45 }] },
+    'm-tip': { press: [], pieces: [{ type: 'bucket', x: 4, y: 6, flip: false }, { type: 'straight', x: 6, y: 10, w: 6 }, { type: 'straight', x: 12, y: 10, w: 8 }, { type: 'pinwheel', x: 21, y: 10, flip: false }] },
+    'm-bend': { press: [], pieces: [{ type: 'curve', x: 29, y: 6, size: 5, flip: true }, { type: 'straight', x: 16, y: 11, w: 8 }, { type: 'ramp', x: 12, y: 11, w: 3, h: 1, flip: false }, { type: 'pinwheel', x: 8, y: 12, flip: true }] },
+    'm-flick': { press: [454], pieces: [{ type: 'ramp', x: 2, y: 7, w: 6, h: 1, flip: false }, { type: 'flipper', x: 8, y: 8, flip: false }, { type: 'pinwheel', x: 10, y: 5, flip: false }, { type: 'straight', x: 14, y: 6, w: 8 }] },
+    'm-slope': { press: [], pieces: [{ type: 'jump', x: 2, y: 7, flip: false }, { type: 'jump', x: 13, y: 9, flip: false }, { type: 'ramp', x: 26, y: 8, w: 6, h: 2, flip: true }, { type: 'curve', x: 26, y: 8, size: 4, flip: true }, { type: 'pinwheel', x: 27, y: 9, flip: false }] },
+    'm-punch': { press: [], pieces: [{ type: 'glove', x: 4, y: 11, tilt: 0, flip: false }, { type: 'pinwheel', x: 26, y: 23, flip: false }, { type: 'glove', x: 34, y: 18, tilt: 45, flip: false }, { type: 'ramp', x: 40, y: 12, w: 3, h: 3, flip: true }] },
+    'm-balance': { press: [], pieces: [{ type: 'seesaw', x: 5, y: 10, flip: true }, { type: 'ramp', x: 9, y: 12, w: 6, h: 3, flip: false }, { type: 'straight', x: 15, y: 15, w: 8 }, { type: 'straight', x: 23, y: 15, w: 8 }, { type: 'pinwheel', x: 38, y: 19, flip: false }] },
+    'm-post': { press: [], pieces: [{ type: 'curve', x: 43, y: 9, size: 5, flip: true }, { type: 'spring', x: 33, y: 17, tilt: -15 }, { type: 'bucket', x: 12, y: 18, flip: true }, { type: 'pinwheel', x: 9, y: 17, flip: true }] },
+    'm-loop': { press: [], pieces: [{ type: 'curve', x: 3, y: 8, size: 4, flip: false }, { type: 'loop', x: 9, y: 12, size: 2 }, { type: 'straight', x: 11, y: 12, w: 5 }, { type: 'pinwheel', x: 27, y: 19, flip: false }, { type: 'loop', x: 36, y: 17, size: 3 }] },
+    'm-wheel': { press: [], pieces: [{ type: 'ferris', x: 41, y: 10, flip: true }, { type: 'pinwheel', x: 37, y: 9, flip: true }, { type: 'ramp', x: 33, y: 10, w: 6, h: 3, flip: true }, { type: 'straight', x: 21, y: 13, w: 6 }, { type: 'ramp', x: 18, y: 12, w: 6, h: 1, flip: false }, { type: 'pinwheel', x: 8, y: 18, flip: true }] },
+    'm-hop': { press: [], pieces: [{ type: 'jump', x: 44, y: 11, flip: true }, { type: 'straight', x: 29, y: 13, w: 6 }, { type: 'straight', x: 21, y: 13, w: 8 }, { type: 'straight', x: 13, y: 13, w: 8 }, { type: 'pinwheel', x: 12, y: 14, flip: true }, { type: 'pinwheel', x: 8, y: 14, flip: true }] },
+    'm-stairs': { press: [], pieces: [{ type: 'spring', x: 4, y: 22, tilt: 30 }, { type: 'spring', x: 15, y: 22, tilt: 30 }, { type: 'spring', x: 27, y: 22, tilt: 0 }, { type: 'spring', x: 40, y: 16, tilt: -15 }, { type: 'pinwheel', x: 43, y: 11, flip: false }] },
+    'm-gale': { press: [], pieces: [{ type: 'fan', x: 46, y: 12, angle: 180 }, { type: 'straight', x: 35, y: 12, w: 8 }, { type: 'straight', x: 29, y: 12, w: 6 }, { type: 'straight', x: 20, y: 12, w: 8 }, { type: 'straight', x: 12, y: 12, w: 8 }, { type: 'pinwheel', x: 11, y: 12, flip: true }, { type: 'pinwheel', x: 7, y: 12, flip: true }] },
+    'm-fair': { press: [], pieces: [{ type: 'curve', x: 3, y: 6, size: 5, flip: false }, { type: 'loop', x: 11, y: 11, size: 3 }, { type: 'seesaw', x: 20, y: 13, flip: true }, { type: 'ramp', x: 24, y: 13, w: 6, h: 0, flip: false }, { type: 'pinwheel', x: 36, y: 16, flip: false }, { type: 'pinwheel', x: 40, y: 14, flip: false }] },
+    'm-road': { press: [], pieces: [{ type: 'ramp', x: 3, y: 7, w: 6, h: 3, flip: false }, { type: 'straight', x: 9, y: 10, w: 8 }, { type: 'straight', x: 17, y: 10, w: 8 }, { type: 'pinwheel', x: 28, y: 11, flip: false }, { type: 'straight', x: 30, y: 11, w: 8 }, { type: 'ramp', x: 38, y: 11, w: 6, h: 0, flip: false }, { type: 'pinwheel', x: 46, y: 13, flip: true }] },
+    'm-climb': { press: [], pieces: [{ type: 'spring', x: 59, y: 32, tilt: -30 }, { type: 'spring', x: 48, y: 32, tilt: -30 }, { type: 'spring', x: 34, y: 32, tilt: 0 }, { type: 'spring', x: 24, y: 26, tilt: 30 }, { type: 'spring', x: 21, y: 18, tilt: 0 }, { type: 'pinwheel', x: 17, y: 14, flip: true }, { type: 'spring', x: 15, y: 13, tilt: -30 }, { type: 'pinwheel', x: 10, y: 9, flip: false }] },
+    'm-relay': { press: [], pieces: [{ type: 'curve', x: 4, y: 13, size: 5, flip: false }, { type: 'straight', x: 15, y: 21, w: 5 }, { type: 'straight', x: 28, y: 25, w: 8 }, { type: 'pinwheel', x: 40, y: 26, flip: false }, { type: 'ramp', x: 49, y: 22, w: 6, h: 1, flip: true }, { type: 'straight', x: 49, y: 22, w: 6 }, { type: 'pinwheel', x: 56, y: 22, flip: false }] },
+    'm-cross': { press: [], pieces: [{ type: 'ramp', x: 4, y: 9, w: 6, h: 3, flip: false }, { type: 'straight', x: 10, y: 12, w: 8 }, { type: 'ramp', x: 18, y: 12, w: 6, h: 0, flip: false }, { type: 'pinwheel', x: 31, y: 20, flip: false }, { type: 'straight', x: 37, y: 19, w: 8 }, { type: 'straight', x: 45, y: 19, w: 8 }, { type: 'pinwheel', x: 56, y: 20, flip: false }] },
+    'm-bridge': { press: [], pieces: [{ type: 'ramp', x: 59, y: 13, w: 6, h: 2, flip: true }, { type: 'straight', x: 45, y: 15, w: 8 }, { type: 'ramp', x: 45, y: 15, w: 6, h: 2, flip: true }, { type: 'pinwheel', x: 34, y: 22, flip: true }, { type: 'straight', x: 19, y: 23, w: 8 }, { type: 'straight', x: 11, y: 23, w: 8 }, { type: 'pinwheel', x: 7, y: 24, flip: true }] },
+    'm-tower': { press: [], pieces: [{ type: 'spring', x: 60, y: 34, tilt: -15 }, { type: 'spring', x: 54, y: 31, tilt: -30 }, { type: 'spring', x: 42, y: 30, tilt: -15 }, { type: 'spring', x: 34, y: 27, tilt: 0 }, { type: 'spring', x: 22, y: 21, tilt: 15 }, { type: 'spring', x: 15, y: 13, tilt: 15 }, { type: 'spring', x: 10, y: 8, tilt: -30 }, { type: 'pinwheel', x: 7, y: 6, flip: true }, { type: 'pinwheel', x: 3, y: 2, flip: false }] },
+    'm-roller': { press: [], pieces: [{ type: 'curve', x: 4, y: 10, size: 4, flip: false }, { type: 'loop', x: 10, y: 14, size: 2 }, { type: 'straight', x: 15, y: 15, w: 6 }, { type: 'straight', x: 21, y: 15, w: 8 }, { type: 'straight', x: 32, y: 16, w: 8 }, { type: 'loop', x: 43, y: 16, size: 3 }, { type: 'straight', x: 47, y: 17, w: 6 }, { type: 'pinwheel', x: 56, y: 18, flip: false }, { type: 'pinwheel', x: 58, y: 16, flip: false }, { type: 'ramp', x: 56, y: 14, w: 6, h: 1, flip: false }] },
+    'm-works': { press: [], pieces: [{ type: 'ferris', x: 7, y: 10, flip: false }, { type: 'ramp', x: 10, y: 9, w: 6, h: 2, flip: false }, { type: 'ramp', x: 16, y: 11, w: 6, h: 2, flip: false }, { type: 'pinwheel', x: 28, y: 18, flip: false }, { type: 'straight', x: 32, y: 16, w: 8 }, { type: 'straight', x: 40, y: 16, w: 8 }, { type: 'straight', x: 48, y: 16, w: 8 }, { type: 'pinwheel', x: 57, y: 16, flip: false }] },
+    'm-express': { press: [], pieces: [{ type: 'ramp', x: 59, y: 12, w: 6, h: 2, flip: true }, { type: 'straight', x: 45, y: 14, w: 8 }, { type: 'straight', x: 37, y: 14, w: 8 }, { type: 'ramp', x: 37, y: 14, w: 6, h: 2, flip: true }, { type: 'straight', x: 23, y: 16, w: 8 }, { type: 'ramp', x: 23, y: 16, w: 6, h: 1, flip: true }, { type: 'pinwheel', x: 14, y: 19, flip: true }, { type: 'straight', x: 7, y: 18, w: 4 }, { type: 'pinwheel', x: 6, y: 18, flip: true }] },
+    'm-needle': { press: [], pieces: [{ type: 'ramp', x: 60, y: 11, w: 6, h: 4, flip: true }, { type: 'straight', x: 46, y: 15, w: 8 }, { type: 'ramp', x: 43, y: 16, w: 6, h: 0, flip: true }, { type: 'straight', x: 29, y: 16, w: 8 }, { type: 'ramp', x: 29, y: 16, w: 6, h: 0, flip: true }, { type: 'straight', x: 15, y: 16, w: 8 }, { type: 'pinwheel', x: 12, y: 18, flip: true }, { type: 'straight', x: 7, y: 17, w: 5 }, { type: 'pinwheel', x: 6, y: 18, flip: true }] },
+    'm-tour': { press: [], pieces: [{ type: 'ramp', x: 4, y: 8, w: 6, h: 3, flip: false }, { type: 'straight', x: 10, y: 11, w: 8 }, { type: 'pinwheel', x: 23, y: 15, flip: false }, { type: 'ramp', x: 28, y: 15, w: 6, h: 2, flip: false }, { type: 'loop', x: 37, y: 17, size: 3 }, { type: 'seesaw', x: 45, y: 18, flip: true }, { type: 'ramp', x: 54, y: 16, w: 6, h: 2, flip: true }, { type: 'straight', x: 54, y: 16, w: 2 }, { type: 'pinwheel', x: 57, y: 16, flip: false }] },
   };
   MR.levels.slice(1).forEach(l => {
     const a = answers[l.id], b = new MR.Builder({ pieces: [] }, l), legal = a.pieces.every(p => b.add(p)), one = play(b.tower, a.press, 0, l);
@@ -293,12 +371,14 @@ Object.keys(tally).forEach(n => { const t = tally[n];
     check('level "' + l.name + '" opens with legal pieces the marble hits, but not solved', b.tower.pieces.length > 0 && b.tower.pieces.every(p => b.fits(p) && b.left(p.type) >= 0) && r.touched === b.tower.pieces.length && r.ending !== 'cup');
   });
   const names = MR.levels.map(l => l.id);
-  check('twenty levels, all different, with rising targets', names.length === 21 && new Set(names).size === 21 && MR.levels.slice(1).every(l => l.targets[0] > 0 && l.targets[0] < l.targets[1]));
-  check('no start is hidden by the score or the result strip', MR.levels.slice(1).every(l => l.start.x < 6 || (l.start.x <= 24 ? l.start.y >= 3 : l.start.y >= 5)));
+  check('thirty levels, all different, with rising targets', names.length === 31 && new Set(names).size === 31 && MR.levels.slice(1).every(l => l.targets[0] > 0 && l.targets[0] < l.targets[1]));
+  check('no start is hidden by the score or the result strip', MR.levels.slice(1).every(l => { const k = l.size || 1, x = l.start.x / k, y = l.start.y / k; return x < 6 || (x <= 24 ? y >= 3 : y >= 4.5); }));
+  const mouth = l => MR.cupForm(l.cup).mouth, size = l => l.size || 1, up = f => MR.levels.slice(2).every((l, i) => f(l, MR.levels[i + 1]));
+  check('pages only ever get bigger, and cups only ever get narrower', up((l, before) => size(l) >= size(before) && mouth(l) <= mouth(before)));
   check('stars need the cup', MR.starsFor(MR.levels[1], 'left', 99999) === 0 && MR.starsFor(MR.levels[1], 'cup', 1) === 1);
 }
 // 8. The one-file copy matches the game
-{
+if (part('basics')) {
   const copy = path.join(__dirname, '..', '..', 'play-marble-run.html');
   if (fs.existsSync(copy)) check('play-marble-run.html is up to date', fs.readFileSync(copy, 'utf8') === require('../make-one-file.js')(), 'if not: node marble-run/make-one-file.js');
 }

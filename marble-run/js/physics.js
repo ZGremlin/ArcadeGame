@@ -9,6 +9,7 @@
     this.level = level = level || MR.levels[0];
     var start = MR.startOf(tower, level) || { x: 1, y: 1 };
     this.cup = MR.cupOf(tower, level);
+    this.page = MR.pageOf(level);
     this.tick = 0;
     this.distance = 0;
     this.ending = null;       // 'cup' | 'left' | 'stopped' | 'time'
@@ -18,6 +19,7 @@
     this.holdTicks = 0;
     this.marble = { x: start.x * C.CELL, y: start.y * C.CELL, vx: 0, vy: 0, spin: 0 };
     this.touching = null;     // last surface touched this tick, for rolling
+    this.track = null; this.trackTick = -1000;   // the last piece of track it was on, and when
     this.stillX = this.marble.x; this.stillY = this.marble.y; this.stillTicks = 0;
     // Always in the same order, so it can't matter which piece was placed first.
     this.bodies = tower.pieces.filter(function (p) { return !MR.pieceTypes[p.type].fixture; }).sort(function (a, b) {
@@ -85,11 +87,27 @@
     }
   }
 
+  // A straight piece makes a smooth join with the track next to it: the marble rolls round
+  // the corner and keeps its speed, with no hop.
+  function join(world, body, nx, ny) {
+    var m = world.marble, from = world.track, next = world.tick - world.trackTick <= 2;
+    world.track = body; world.trackTick = world.tick;
+    if (!from || from === body || !next || !(from.type.joins || body.type.joins) || body.type.hoop) return false;
+    var vn = m.vx * nx + m.vy * ny, speed = Math.sqrt(m.vx * m.vx + m.vy * m.vy);
+    if (vn >= 0 || -vn > speed * 0.75) return false;
+    m.vx -= vn * nx; m.vy -= vn * ny;
+    var now = Math.sqrt(m.vx * m.vx + m.vy * m.vy);
+    m.vx *= speed / now; m.vy *= speed / now;
+    world.touching = { nx: nx, ny: ny };
+    return true;
+  }
+
   function respond(world) {
     var m = world.marble, body = hit.body, nx = hit.nx, ny = hit.ny;
     m.x += nx * (hit.depth + 1e-6); m.y += ny * (hit.depth + 1e-6);
     if (body.piece && world.tick - body.lastTouch > 1) world.emit('touch', body);
     body.lastTouch = world.tick;
+    if (body.type.track && join(world, body, nx, ny)) return;
     if (body.type.hit && body.type.hit(world, body, hit)) return;
 
     // The piece's own movement at the point of contact.
@@ -237,14 +255,14 @@
     if (this.held) return;
     if (this.jammed) this.ending = 'stopped';
     else if (this.cup && MR.inCup(this.cup, m.x, m.y)) this.ending = 'cup';
-    else if (m.x < -R || m.x > C.WIDTH + R || m.y < -R || m.y > C.HEIGHT + R) this.ending = 'left';
+    else if (m.x < -R || m.x > this.page.w + R || m.y < -R || m.y > this.page.h + R) this.ending = 'left';
     else {
       var dx = m.x - this.stillX, dy = m.y - this.stillY;
       if (dx * dx + dy * dy > C.STILL_DISTANCE * C.STILL_DISTANCE) {
         this.stillX = m.x; this.stillY = m.y; this.stillTicks = 0;
       } else if (++this.stillTicks * C.DT >= C.STILL_TIME) this.ending = 'stopped';
     }
-    if (!this.ending && this.tick * C.DT >= C.MAX_TIME) this.ending = 'time';
+    if (!this.ending && this.tick * C.DT >= this.page.time) this.ending = 'time';
     if (this.ending) this.emit('end', null);
   };
 

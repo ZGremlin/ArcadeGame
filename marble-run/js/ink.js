@@ -69,8 +69,9 @@
 
     // A pencil line along a path of { x, y } points. Paint it on a see-through sheet:
     // the grain is made by rubbing tiny specks back out.
-    pencil: function (ctx, path, seed) {
-      var rnd = noise(seed || 21), pts = even(path, 5), i, pass;
+    pencil: function (ctx, path, seed, bold) {   // bold: how much thicker than usual
+      bold = bold || 1;
+      var rnd = noise(seed || 21), pts = even(path, 5 * bold), i, pass;
       if (pts.length < 2) return;
       function drift() { // a slow, smooth sway either side of the true path, never more than 1.2 px
         var knots = [], k;
@@ -83,7 +84,7 @@
       function stroke(from, to, sx, sy, width, dark) {
         ctx.beginPath();
         for (var n = from; n <= to; n++) ctx.lineTo(pts[n].x + sx(n), pts[n].y + sy(n));
-        ctx.lineWidth = width; ctx.strokeStyle = 'rgba(66,66,74,' + dark + ')'; ctx.stroke();
+        ctx.lineWidth = width * bold; ctx.strokeStyle = 'rgba(66,66,74,' + dark + ')'; ctx.stroke();
       }
       ctx.save(); ctx.lineCap = ctx.lineJoin = 'round';
       for (pass = 0; pass < 2; pass++) {
@@ -97,7 +98,7 @@
       pts.forEach(function (p) {
         for (var n = 0; n < 7; n++) {
           ctx.globalAlpha = 0.35 + rnd() * 0.5; ctx.beginPath();
-          ctx.arc(p.x + (rnd() - 0.5) * 7, p.y + (rnd() - 0.5) * 7, 0.3 + rnd() * 0.5, 0, TAU); ctx.fill();
+          ctx.arc(p.x + (rnd() - 0.5) * 7 * bold, p.y + (rnd() - 0.5) * 7 * bold, (0.3 + rnd() * 0.5) * bold, 0, TAU); ctx.fill();
         }
       });
       ctx.restore();
@@ -167,23 +168,34 @@
       ctx.restore();
     },
 
+    // A tile of paper. Its blotches carry on over the edges, so tiles meet without a seam.
     paper: function (ctx, w, h) {
       var rnd = noise(11), i;
       ctx.fillStyle = '#f9f4e6'; ctx.fillRect(0, 0, w, h);
       for (i = 0; i < 46; i++) {
-        var x = rnd() * w, y = rnd() * h, r = 60 + rnd() * 200, g = ctx.createRadialGradient(x, y, 0, x, y, r);
-        g.addColorStop(0, i % 2 ? 'rgba(255,255,250,0.35)' : 'rgba(222,203,160,0.10)');
-        g.addColorStop(1, 'rgba(240,230,200,0)');
-        ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
+        var x = rnd() * w, y = rnd() * h, r = 60 + rnd() * 200;
+        [-w, 0, w].forEach(function (dx) {
+          [-h, 0, h].forEach(function (dy) {
+            var X = x + dx, Y = y + dy, g;
+            if (X < -r || X > w + r || Y < -r || Y > h + r) return;
+            g = ctx.createRadialGradient(X, Y, 0, X, Y, r);
+            g.addColorStop(0, i % 2 ? 'rgba(255,255,250,0.35)' : 'rgba(222,203,160,0.10)');
+            g.addColorStop(1, 'rgba(240,230,200,0)');
+            ctx.fillStyle = g; ctx.fillRect(X - r, Y - r, r * 2, r * 2);
+          });
+        });
       }
       for (i = 0; i < 2600; i++) {
         ctx.fillStyle = i % 2 ? 'rgba(140,110,60,0.07)' : 'rgba(255,255,255,0.5)';
         ctx.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 2, 1);
       }
+    },
+    // The darker edge all round a page.
+    edges: function (ctx, w, h) {
       [[0, 0, 70, 0], [w, 0, w - 70, 0], [0, 0, 0, 60], [0, h, 0, h - 60]].forEach(function (e) {
         var g = ctx.createLinearGradient(e[0], e[1], e[2], e[3]);
         g.addColorStop(0, 'rgba(206,178,120,0.22)'); g.addColorStop(1, 'rgba(206,178,120,0)');
-        ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = g; ctx.fillRect(Math.min(e[0], e[2]), Math.min(e[1], e[3]), Math.abs(e[2] - e[0]) || w, Math.abs(e[3] - e[1]) || h);
       });
     }
   };

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Marble Run</title>
-<meta name="claude:search" content="A hand-drawn marble run building game. Place ramps, curves, a ski jump, loops, pinwheels, springs, cannons, flippers, slingshots, boxing gloves, see-saws, tipping buckets, big wheels and fans on a grid, then drop a glass-blue marble and score as it runs to the cup. Has twenty levels with stars, an empty sandbox page with endless pieces, practice tests, undo, a follow camera and sound. Watercolour and ink on cream paper, similar to a Rube Goldberg machine or pinball.">
+<meta name="claude:search" content="A hand-drawn marble run building game. Place ramps, curves, a ski jump, loops, pinwheels, springs, cannons, flippers, slingshots, boxing gloves, see-saws, tipping buckets, big wheels and fans on a grid, then drop a glass-blue marble and score as it runs to the cup. Has thirty levels with stars, an empty sandbox page with endless pieces, practice tests, undo, a follow camera and sound. Watercolour and ink on cream paper, similar to a Rube Goldberg machine or pinball.">
 <link rel="stylesheet" href="css/font.css">
 <link rel="stylesheet" href="css/style.css">
 </head>
@@ -14,6 +14,12 @@
     <button id="go-free" type="button">Sandbox</button>
     <button id="go-map" type="button" aria-expanded="false" aria-controls="map"></button>
     <button id="go-level" type="button"></button>
+    <div id="lens" role="group" aria-label="View">
+      <button id="action" type="button" title="Follow the marble up close during a run"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 10h17v14H3zM20 15l9-5v14l-9-5"/></svg>Action camera <b></b></button>
+      <button id="further" type="button" title="Zoom out (-)" aria-label="Zoom out"><svg viewBox="0 0 32 32"><path d="M7 16h18"/></svg></button>
+      <button id="closer" type="button" title="Zoom in (+)" aria-label="Zoom in"><svg viewBox="0 0 32 32"><path d="M7 16h18M16 7v18"/></svg></button>
+      <button id="whole" type="button" title="See the whole page (0)">Whole page</button>
+    </div>
   </div>
   <div id="map" role="group" aria-label="Pick a level" hidden></div>
   <div id="play">

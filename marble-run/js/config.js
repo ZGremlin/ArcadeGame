@@ -4,6 +4,7 @@
   var MR = root.MR = root.MR || {};
 
   MR.config = {
+    // The window you look through, which is also the size of an ordinary page. Bigger pages: see MR.pageOf.
     WIDTH: 1280, HEIGHT: 720, CELL: 40, COLS: 32, ROWS: 18,
 
     // Marble movement. Distances are pixels, times are seconds.
@@ -43,14 +44,15 @@
 
     // Run endings
     TESTS: 3,               // practice runs, refilled by each DROP
-    MAX_TIME: 60,
+    MAX_TIME: 60, BIG_TIME: 120,      // seconds, on an ordinary page and on a bigger one
     STILL_TIME: 1, STILL_DISTANCE: 5,
 
     // Scoring
     PX_PER_POINT: 10, PIECE_BONUS: 250,
 
     // Camera
-    FOLLOW_ZOOM: 1.5
+    FOLLOW_ZOOM: 1.8, FAST_ZOOM: 1.35,  // close behind the marble, and a little further back when it is fast
+    MAX_ZOOM: 3
   };
 
   // Our own sine and cosine. Browsers are allowed to round these slightly

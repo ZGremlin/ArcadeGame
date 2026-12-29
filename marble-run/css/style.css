@@ -60,12 +60,20 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
 .star.full { fill: #f3bd45; }
 #levels .stars { display: flex; align-items: center; gap: 1px; }
 #levels .stars b { font-weight: normal; margin-left: 5px; color: #6d6154; }
+/* Zoom and the action camera, at the right of the top row. */
+#lens { margin-left: auto; display: flex; gap: 6px; height: 36px; }
+#levels #lens button { height: 34px; font-size: 20px; padding: 0 11px; gap: 7px; background: #fbf7ea; border: 2px solid var(--ink); border-radius: 11px 9px 12px 9px; }
+#levels #lens #closer, #levels #lens #further { width: 40px; padding: 0; justify-content: center; }
+#lens svg { width: 22px; height: 22px; }
+#lens b { font-weight: normal; width: 24px; text-align: left; color: #857866; }
+#levels #lens #action[aria-pressed="true"] { background: #f3bd45; height: 34px; cursor: pointer; }
+#lens #action[aria-pressed="true"] b { color: inherit; }
 /* The page for picking a level. It covers the play area and the buttons below it. */
-#map { position: absolute; left: 0; top: 48px; width: 1280px; height: 812px; padding: 20px 24px; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-template-rows: repeat(4, minmax(0, 1fr)); gap: 14px 16px; background: var(--paper); z-index: 2; }
-#map button { height: auto; padding: 7px 8px 7px 9px; display: grid; grid-template: 1fr auto / 1fr auto; align-items: center; text-align: left; font-size: 21px; white-space: nowrap; background: #fdfaf0; }
-#map canvas { grid-column: 1 / 3; width: 212px; height: 126px; justify-self: center; margin-bottom: 4px; background: #f4ecd6; border-radius: 9px; pointer-events: none; }
+#map { position: absolute; left: 0; top: 48px; width: 1280px; height: 812px; padding: 16px 20px; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-rows: repeat(5, minmax(0, 1fr)); gap: 12px 12px; background: var(--paper); z-index: 2; }
+#map button { height: auto; padding: 7px 8px 7px 9px; display: grid; grid-template: 1fr auto / 1fr auto; align-items: center; text-align: left; font-size: 19px; white-space: nowrap; background: #fdfaf0; }
+#map canvas { grid-column: 1 / 3; width: 176px; height: 99px; justify-self: center; margin-bottom: 4px; background: #f4ecd6; border-radius: 9px; pointer-events: none; }
 #map .stars { display: flex; }
-#map .star { width: 20px; height: 20px; }
+#map .star { width: 15px; height: 15px; }
 #map .here { background: #fbeec3; }
 #map .here canvas { background: #fdf8e8; }
 #targets { font-size: 21px; color: #6d6154; display: flex; gap: 14px; justify-content: flex-end; margin-top: 2px; }

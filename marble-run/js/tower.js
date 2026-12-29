@@ -27,7 +27,7 @@
   function key(level, what) { return level.id === 'free' ? 'marble-run.' + what + '.v1' : 'marble-run.' + level.id + '.' + what + '.v1'; }
   // The sandbox has kept its first name, 'free'. Its page moved to a new name when it became empty: see oldPage.
   function towerKey(level) { return level.open ? 'marble-run.tower.v2' : key(level, 'tower'); }
-  var TESTS = 'marble-run.tests.v1', MUTE = 'marble-run.mute.v1', PLACE = 'marble-run.level.v1';
+  var TESTS = 'marble-run.tests.v1', MUTE = 'marble-run.mute.v1', PLACE = 'marble-run.level.v1', ACTION = 'marble-run.camera.v1';
 
   // The sandbox used to begin with a starter tower, a start and a cup. If the player built something
   // there, bring it over with its ball and cup. An untouched starter makes way for the empty page.
@@ -52,16 +52,16 @@
   function whole(n, lo, hi) { return typeof n === 'number' && n === Math.round(n) && n >= lo && n <= hi; }
   function usable(t, level) { // ignore anything damaged instead of breaking the game
     if (!t || !Array.isArray(t.pieces)) return false;
-    var used = {}, ids = {};
+    var used = {}, ids = {}, page = MR.pageOf(level);
     return t.pieces.every(function (p) {
       var type = p && MR.pieceTypes.hasOwnProperty(p.type) && MR.pieceTypes[p.type];
-      if (!type || !whole(p.x, 0, C.COLS) || !whole(p.y, 0, C.ROWS) || !whole(p.id, 1, 1e9) || ids[p.id]) return false;
+      if (!type || !whole(p.x, 0, page.cols) || !whole(p.y, 0, page.rows) || !whole(p.id, 1, 1e9) || ids[p.id]) return false;
       ids[p.id] = true;
       used[p.type] = (used[p.type] || 0) + 1;
       if (used[p.type] > (level.supply[p.type] || 0)) return false;
       if (p.type === 'ramp') return MR.rampShapes.some(function (s) { return s.w === p.w && s.h === p.h; });
       if (p.type === 'spring') return MR.springAngles.indexOf(p.tilt) >= 0;
-      if (type.valid) return type.valid(p);
+      if (type.valid) return type.valid(p, page);
       return true;
     });
   }
@@ -81,6 +81,8 @@
     loadTests: function () { var n = read(TESTS); return whole(n, 0, C.TESTS) ? n : C.TESTS; },
     saveTests: function (n) { write(TESTS, n); },
     loadMute: function () { return read(MUTE) === true; },
-    saveMute: function (on) { write(MUTE, on); }
+    saveMute: function (on) { write(MUTE, on); },
+    loadAction: function (usual) { var on = read(ACTION); return typeof on === 'boolean' ? on : usual; },   // the action camera
+    saveAction: function (on) { write(ACTION, on); }
   };
 })(typeof window !== 'undefined' ? window : globalThis);
