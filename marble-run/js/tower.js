@@ -41,6 +41,7 @@
   function usable(t, level) { // ignore anything damaged instead of breaking the game
     if (!t || !Array.isArray(t.pieces)) return false;
     var used = {}, ids = {};
+    if (t.start && !(whole(t.start.x, 1, C.COLS - 1) && whole(t.start.y, 1, C.ROWS - 1))) return false;
     return t.pieces.every(function (p) {
       var type = p && MR.pieceTypes.hasOwnProperty(p.type) && MR.pieceTypes[p.type];
       if (!type || !whole(p.x, 0, C.COLS) || !whole(p.y, 0, C.ROWS) || !whole(p.id, 1, 1e9) || ids[p.id]) return false;
@@ -49,7 +50,7 @@
       if (used[p.type] > (level.supply[p.type] || 0)) return false;
       if (p.type === 'ramp') return MR.rampShapes.some(function (s) { return s.w === p.w && s.h === p.h; });
       if (p.type === 'spring') return MR.springAngles.indexOf(p.tilt) >= 0;
-      if (p.type === 'cannon') return whole(p.angle, 0, 180) && whole(p.power, 0, C.CANNON_MAX_POWER);
+      if (type.valid) return type.valid(p);
       return true;
     });
   }

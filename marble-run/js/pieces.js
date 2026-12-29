@@ -1,5 +1,6 @@
-// The five pieces: their solid outlines and what each does when hit.
-// To add a new piece later, add another entry to MR.pieceTypes.
+// The first five pieces: their solid outlines and what each does when hit.
+// The later ones are in machines.js. To add a piece, add an entry to MR.pieceTypes there
+// and its drawing to draw-machines.js.
 //
 // Every solid part is a "bar": a line from (ax,ay) to (bx,by) with a rounded
 // thickness r. A bar whose two ends are the same point is a circle.
@@ -10,6 +11,8 @@
   function bar(ax, ay, bx, by, r, name) {
     return { ax: ax, ay: ay, bx: bx, by: by, r: r, name: name || '' };
   }
+
+  MR.bar = bar;
 
   // Ramp sizes, in grid squares across and down. Flipping makes them run left.
   MR.rampShapes = [
@@ -28,7 +31,7 @@
 
   MR.pieceTypes = {
     ramp: { // { x, y, w, h, flip } : (x,y) is the high end
-      label: 'Ramp', launches: 0,
+      label: 'Ramp', group: 'ramps', launches: 0, track: true,
       bars: function (p) {
         var dx = p.flip ? -p.w : p.w;
         return [bar(p.x * G, p.y * G, (p.x + dx) * G, (p.y + p.h) * G, C.RAMP_R)];
@@ -37,7 +40,7 @@
     },
 
     pinwheel: { // { x, y, flip } : turns clockwise, or the other way when flipped
-      label: 'Pinwheel', launches: 0, multiplier: 1,
+      label: 'Pinwheel', group: 'move', launches: 0, multiplier: 1,
       bars: function (p) { return [bar(p.x * G, p.y * G, p.x * G, p.y * G, C.WHEEL_R)]; },
       hit: function (world, body, c) {
         // Whatever side is hit, throw the marble the way the wheel turns.
@@ -56,7 +59,7 @@
     },
 
     spring: { // { x, y, tilt } : (x,y) is the middle of its base
-      label: 'Spring', launches: C.LAUNCHES,
+      label: 'Spring', group: 'launch', launches: C.LAUNCHES,
       bars: function (p) {
         var s = MR.sin(MR.rad(p.tilt)), c = MR.cos(MR.rad(p.tilt)), X = p.x * G, Y = p.y * G;
         function at(x, y) { return { x: X + x * c - y * s, y: Y + x * s + y * c }; }
@@ -82,7 +85,15 @@
     },
 
     cannon: { // { x, y, angle, power } : (x,y) is the pivot
-      label: 'Cannon', launches: C.LAUNCHES,
+      label: 'Cannon', group: 'launch', launches: C.LAUNCHES,
+      valid: function (p) {
+        return [p.angle, p.power].every(function (n) { return typeof n === 'number' && n === Math.round(n) && n >= 0; }) && p.angle <= 180 && p.power <= C.CANNON_MAX_POWER;
+      },
+      turns: function (p) {
+        var out = [], i;
+        for (i = 1; i < 19; i++) out.push({ angle: (Math.round(p.angle / 10) - i + 38) % 19 * 10 });
+        return out;
+      },
       bars: function (p) {
         var d = MR.cannonAim(p), X = p.x * G, Y = p.y * G;
         return [
@@ -99,7 +110,7 @@
     },
 
     flipper: { // { x, y, flip } : (x,y) is the pivot; points right, or left when flipped
-      label: 'Flipper', launches: C.LAUNCHES,
+      label: 'Flipper', group: 'launch', launches: C.LAUNCHES,
       bars: function (p, swing) { // swing: 0 = resting, 1 = fully up
         var a = MR.rad(C.FLIPPER_REST - C.FLIPPER_SWING * (swing || 0));
         var X = p.x * G, Y = p.y * G + 3, d = p.flip ? -1 : 1; // 3 lower, so a ramp joins it with no bump

@@ -7,38 +7,52 @@
   function World(tower, level) {
     var self = this;
     this.level = level = level || MR.levels[0];
+    var start = MR.startOf(tower, level);
     this.tick = 0;
     this.distance = 0;
     this.ending = null;       // 'cup' | 'left' | 'stopped' | 'time'
     this.events = [];
-    this.held = null;         // the cannon holding the marble, if any
+    this.held = null;         // the piece holding the marble, if any
+    this.heldTicks = 0;
     this.holdTicks = 0;
-    this.marble = { x: level.start.x * C.CELL, y: level.start.y * C.CELL, vx: 0, vy: 0, spin: 0 };
+    this.marble = { x: start.x * C.CELL, y: start.y * C.CELL, vx: 0, vy: 0, spin: 0 };
     this.touching = null;     // last surface touched this tick, for rolling
     this.stillX = this.marble.x; this.stillY = this.marble.y; this.stillTicks = 0;
     // Always in the same order, so it can't matter which piece was placed first.
     this.bodies = tower.pieces.slice().sort(function (a, b) {
-      return a.x - b.x || a.y - b.y || (a.type < b.type ? -1 : a.type > b.type ? 1 : (a.w - b.w) || (a.h - b.h) || a.flip - b.flip);
+      return a.x - b.x || a.y - b.y || (a.type < b.type ? -1 : a.type > b.type ? 1 : (a.w - b.w) || (a.h - b.h) || a.flip - b.flip || (a.size || 0) - (b.size || 0));
     }).map(function (p) {
       var type = MR.pieceTypes[p.type];
       return {
         piece: p, type: type, bars: type.bars(p, 0), shots: type.launches,
         lastTouch: -1000, ignore: false,
-        swing: 0, swingMode: 'rest', swingRate: 0, holdTicks: 0, swingUsed: false
+        swing: 0, swingMode: 'rest', swingRate: 0, holdTicks: 0, swingUsed: false, lastGust: -1000
       };
     });
     this.bodies.push({ piece: null, type: { bounce: 0.2 }, bars: MR.cupBars(level.cup), shots: 0, lastTouch: -1000 });
     this.flippers = this.bodies.filter(function (b) { return b.piece && b.piece.type === 'flipper'; });
+    this.movers = this.bodies.filter(function (b) { return b.piece && (b.type.move || b.piece.type === 'flipper'); });
+    this.fans = this.bodies.filter(function (b) { return b.type.blow; });
     this.emit = function (kind, body, strength) {
       self.events.push({ kind: kind, body: body, piece: body ? body.piece : null,
         x: self.marble.x, y: self.marble.y, strength: strength || 0, tick: self.tick });
     };
     this.hold = function (body) {
-      self.held = body;
+      self.held = body; self.heldTicks = 0;
       self.holdTicks = Math.round(C.CANNON_PAUSE / C.DT);
       self.marble.vx = self.marble.vy = 0;
       self.emit('catch', body);
     };
+  }
+
+  function boxOf(bars) {
+    var o = { of: bars, x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9 }, i, s, far;
+    for (i = 0; i < bars.length; i++) {
+      s = bars[i]; far = s.r + C.MARBLE_R + 1;
+      o.x0 = Math.min(o.x0, s.ax - far, s.bx - far); o.x1 = Math.max(o.x1, s.ax + far, s.bx + far);
+      o.y0 = Math.min(o.y0, s.ay - far, s.by - far); o.y1 = Math.max(o.y1, s.ay + far, s.by + far);
+    }
+    return o;
   }
 
   // Deepest overlap between the marble and anything solid.
@@ -52,6 +66,9 @@
     return hit.body !== null;
   }
   function overlap(body, m) {
+    var o = body.box;                      // a quick look first: is the marble anywhere near?
+    if (!o || o.of !== body.bars) o = body.box = boxOf(body.bars);
+    if (m.x < o.x0 || m.x > o.x1 || m.y < o.y0 || m.y > o.y1) return;
     for (var j = 0; j < body.bars.length; j++) {
       var s = body.bars[j], ex = s.bx - s.ax, ey = s.by - s.ay, len2 = ex * ex + ey * ey;
       var t = len2 > 0 ? ((m.x - s.ax) * ex + (m.y - s.ay) * ey) / len2 : 0;
@@ -74,10 +91,13 @@
     body.lastTouch = world.tick;
     if (body.type.hit && body.type.hit(world, body, hit)) return;
 
-    // The flipper's own movement at the point of contact.
+    // The piece's own movement at the point of contact.
     var sx = 0, sy = 0;
     if (body.swingRate && hit.bar.name === 'arm') {
       sx = -(hit.py - hit.bar.ay) * body.swingRate; sy = (hit.px - hit.bar.ax) * body.swingRate;
+    }
+    if (body.swingRate && body.type.spins) {
+      sx = -(hit.py - body.piece.y * C.CELL) * body.swingRate; sy = (hit.px - body.piece.x * C.CELL) * body.swingRate;
     }
     var vn = (m.vx - sx) * nx + (m.vy - sy) * ny;
     if (vn < 0) {
@@ -107,6 +127,8 @@
     f.bars = f.type.bars(f.piece, f.swing);
   }
 
+  function moveOne(world, b, dt) { if (b.type.move) b.type.move(world, b, dt); else moveFlipper(b, dt); }
+
   function capSpeed(m) {
     var s2 = m.vx * m.vx + m.vy * m.vy;
     if (s2 > C.MAX_SPEED * C.MAX_SPEED) {
@@ -124,8 +146,8 @@
   };
 
   World.prototype.fire = function (body) {
-    var d = MR.cannonAim(body.piece), m = this.marble;
-    m.x = body.piece.x * C.CELL; m.y = body.piece.y * C.CELL;
+    var d = MR.aimOf(body.piece), m = this.marble, from = body.type.muzzle && body.type.muzzle(body.piece);
+    m.x = from ? from.x : body.piece.x * C.CELL; m.y = from ? from.y : body.piece.y * C.CELL;
     m.vx = d.x * d.speed; m.vy = d.y * d.speed;
     body.shots--;
     body.ignore = true;       // it is inside the barrel until it clears the muzzle
@@ -145,36 +167,44 @@
     }
 
     if (this.held) {
-      var p = this.held.piece;
-      m.x += (p.x * C.CELL - m.x) * 0.08; m.y += (p.y * C.CELL - m.y) * 0.08;
-      this.flippers.forEach(function (q) { moveFlipper(q, C.DT); });
+      var b = this.held, p = b.piece, hx = m.x, hy = m.y;
+      for (i = 0; i < this.movers.length; i++) moveOne(this, this.movers[i], C.DT);
       this.stillTicks = 0;
-      if (--this.holdTicks <= 0) this.fire(this.held);
+      if (b.type.carry) {
+        b.type.carry(this, b, ++this.heldTicks);
+        if (b.type.travels) this.distance += Math.sqrt((m.x - hx) * (m.x - hx) + (m.y - hy) * (m.y - hy));
+      } else {
+        m.x += (p.x * C.CELL - m.x) * 0.08; m.y += (p.y * C.CELL - m.y) * 0.08;
+        if (--this.holdTicks <= 0) this.fire(b);
+      }
     } else {
       var barrel = null;
       for (i = 0; i < this.bodies.length; i++) if (this.bodies[i].ignore) barrel = this.bodies[i];
       if (!barrel) m.vy += C.GRAVITY * C.DT;   // the barrel guides it straight out
+      if (!barrel) for (i = 0; i < this.fans.length; i++) this.fans[i].type.blow(this, this.fans[i]);
       capSpeed(m);
       this.touching = null;
       var x0 = m.x, y0 = m.y, swinging = false;
       for (i = 0; i < this.flippers.length; i++) if (this.flippers[i].swingMode !== 'rest') swinging = true;
       var speed = Math.sqrt(m.vx * m.vx + m.vy * m.vy);
       if (swinging) speed = Math.max(speed, C.FLIPPER_LEN * C.FLIPPER_UP_SPEED);
+      for (i = 0; i < this.movers.length; i++) if (this.movers[i].type.pace) speed = Math.max(speed, this.movers[i].type.pace(this.movers[i]));
       var parts = Math.max(1, Math.ceil(speed * C.DT / C.MAX_TRAVEL)), dt = C.DT / parts;
 
       for (k = 0; k < parts && !this.held; k++) {
-        var px = m.x, py = m.y, before = this.flippers.map(function (q) { return [q.swing, q.bars, q.swingMode]; });
-        for (i = 0; i < this.flippers.length; i++) moveFlipper(this.flippers[i], dt);
+        var px = m.x, py = m.y, before = this.movers.map(function (q) { return [q.swing, q.bars, q.swingMode]; });
+        for (i = 0; i < this.movers.length; i++) moveOne(this, this.movers[i], dt);
         m.x += m.vx * dt; m.y += m.vy * dt;
         for (j = 0; j < 12 && !this.held && deepest(this); j++) respond(this);
         if (!this.held && deepest(this) && hit.depth > 0.05) {
           // Squeezed with nowhere to go: put everything back where it was a
           // moment ago instead of letting the marble be forced through.
           m.x = px; m.y = py; m.vx = m.vy = 0;
-          for (i = 0; i < this.flippers.length; i++) {
-            var q = this.flippers[i];
+          for (i = 0; i < this.movers.length; i++) {
+            var q = this.movers[i];
             q.swing = before[i][0]; q.bars = before[i][1];
             q.swingMode = before[i][2] === 'up' ? 'down' : before[i][2];
+            if (q.type.jam) q.type.jam(q);
           }
         }
         capSpeed(m);
@@ -190,8 +220,8 @@
       }
       if (barrel && !this.held) {
         hit.depth = 0; hit.body = null; overlap(barrel, m);
-        var aim = MR.cannonAim(barrel.piece);
-        if (hit.body === null) barrel.ignore = false;
+        var aim = MR.aimOf(barrel.piece), along = (m.x - barrel.piece.x * C.CELL) * aim.x + (m.y - barrel.piece.y * C.CELL) * aim.y;
+        if (hit.body === null && (!barrel.type.pulls || along > 0)) barrel.ignore = false;
         else if (m.vx * aim.x + m.vy * aim.y < aim.speed * 0.5) { // something blocked the muzzle
           barrel.ignore = false;
           if (barrel.shots > 0) this.hold(barrel); else this.jammed = true;
@@ -219,7 +249,7 @@
 
   MR.World = World;
 
-  // Where a cannon shot goes, using the real movement code, up to the first hit.
+  // Where a cannon or slingshot shot goes, using the real movement code, up to the first hit.
   MR.cannonPath = function (tower, piece, level) {
     var w = new World(tower, level), pts = [], body = null, i;
     w.bodies.forEach(function (b) { if (b.piece === piece) body = b; });

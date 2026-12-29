@@ -4,6 +4,8 @@
   'use strict';
   var MR = root.MR, C = MR.config, G = C.CELL;
   var TYPES = Object.keys(MR.pieceTypes);
+  var KINDS = ['ramps', 'launch', 'move'];   // the tray's tabs, used when there are too many pieces for one row
+  var ONE_ROW = 6;
 
   // ---- The yellow dots ----
   // The cannon's dot sits further out for more power.
@@ -19,6 +21,10 @@
     return { angle: Math.max(0, Math.min(180, Math.round(deg / s) * s)),
       power: Math.max(0, Math.min(C.CANNON_MAX_POWER, Math.round((Math.hypot(dx, dy) - NEAR) / STEP))) };
   }
+  function startHandle(s) { // beside the start, on whichever side has room
+    var side = s.x >= 2 ? -1 : 1;
+    return { kind: 'start', id: 0, x: s.x * G + side * 44, y: s.y * G + (side > 0 ? 18 : 0) };
+  }
   function rampHandles(p) {
     var s = MR.pieceTypes.ramp.bars(p)[0];
     return [{ kind: 'end', id: p.id, high: true, x: s.ax, y: s.ay }, { kind: 'end', id: p.id, high: false, x: s.bx, y: s.by }];
@@ -33,6 +39,7 @@
     var press = null;      // a mouse press that may turn into a click or a drag
     var pull = null;       // a yellow dot being dragged: { handle, was }
     var spot = null;       // grid point the add menu is open for
+    var kind = KINDS[0];   // the tray tab that is showing
 
     // ---- Helpers ----
     function point(e) {
@@ -45,14 +52,19 @@
       var list = [];
       if (!game.canBuild() || carry) return list;
       builder.tower.pieces.forEach(function (p) {
-        if (p.type === 'cannon') list.push(aimHandle(p));
+        if (MR.canAim(p)) list.push(aimHandle(p));
         if (p.type === 'ramp' && p.id === selected) list = list.concat(rampHandles(p));
       });
+      if (builder.level.moveStart) list.push(startHandle(builder.start()));
       list.forEach(function (h) { h.active = !!pull && pull.handle.id === h.id && pull.handle.kind === h.kind; });
       return list;
     }
     function handleAt(q) {
-      return handles().filter(function (h) { return Math.hypot(h.x - q.x, h.y - q.y) < 17; }).pop() || null;
+      return handles().filter(function (h) {
+        if (Math.hypot(h.x - q.x, h.y - q.y) < 17) return true;
+        var s = h.kind === 'start' && builder.start();    // the start itself can be dragged too
+        return s && Math.abs(q.x - s.x * G) < 27 && q.y > s.y * G - 30 && q.y < s.y * G + 18;
+      }).pop() || null;
     }
     function pieceAt(q) {
       var best = null, near = 13;
@@ -77,23 +89,28 @@
       if (!p) selected = null;
       el.pieceMenu.hidden = true;
       if (p && free && !carry && !pull) {
-        el.turn.hidden = p.type === 'pinwheel' || p.type === 'flipper';
-        el.length.hidden = p.type !== 'ramp';
-        el.length.textContent = p.w === 6 ? 'Shorter' : 'Longer';
+        el.turn.hidden = !MR.edits.turns(p).length;
+        el.length.hidden = !MR.edits.length(p);
+        el.length.textContent = p.type !== 'ramp' ? (p.size === 5 ? 'Smaller' : 'Bigger') : p.w === 6 ? 'Shorter' : 'Longer';
         var b = MR.pieceBox(p), below = b.y1 + 20;
         el.pieceMenu.hidden = false;
         put(el.pieceMenu, (b.x0 + b.x1) / 2, below + el.pieceMenu.offsetHeight < C.HEIGHT - 6 ? below : b.y0 - 20 - el.pieceMenu.offsetHeight);
       }
       if (!spot || !free) { spot = null; el.addMenu.hidden = true; }
+      var many = TYPES.filter(function (t) { return builder.level.supply[t]; }).length > ONE_ROW;
+      el.kinds.hidden = !many; el.addMenu.className = 'menu pieces' + (many ? ' many' : '');
+      KINDS.forEach(function (k) { el.kind[k].setAttribute('aria-pressed', String(k === kind)); });
       TYPES.forEach(function (t) {
-        el.tray[t].button.hidden = el.add[t].button.hidden = !builder.level.supply[t];
+        el.add[t].button.hidden = !builder.level.supply[t];
+        el.tray[t].button.hidden = !builder.level.supply[t] || (many && MR.pieceTypes[t].group !== kind);
         var left = builder.left(t) - (carry && carry.from === null && carry.piece.type === t ? 1 : 0);
-        el.tray[t].count.textContent = '\u00d7' + left;
+        el.tray[t].count.textContent = amount(left);
         el.tray[t].button.disabled = left <= 0 || game.running();
       });
       el.undo.disabled = !builder.past.length || game.running();
       el.redo.disabled = !builder.future.length || game.running();
     }
+    function amount(n) { return n === Infinity ? '' : '\u00d7' + n; }   // endless pieces show no number
     function select(id) { selected = id; spot = null; refresh(); }
     function closeAll() { selected = null; spot = null; refresh(); }
 
@@ -103,7 +120,7 @@
         var a = el.add[t];
         a.fit = builder.fitNear(t, spot.x, spot.y);
         a.button.disabled = !a.fit;
-        a.count.textContent = '\u00d7' + builder.left(t);
+        a.count.textContent = amount(builder.left(t));
       });
       el.addMenu.hidden = false;
       var h = el.addMenu.offsetHeight, y = spot.y * G;
@@ -111,7 +128,11 @@
     }
 
     // ---- Carrying a piece ----
-    function middle(p) { return p.type === 'ramp' ? { x: (p.flip ? -1 : 1) * p.w * G / 2, y: p.h * G / 2 } : { x: 0, y: 0 }; }
+    function middle(p) {
+      if (p.type === 'curve') return { x: (p.flip ? -1 : 1) * p.size * G / 3, y: p.size * G * 2 / 3 };
+      if (p.type === 'jump') return { x: (p.flip ? -1 : 1) * 100, y: 70 };
+      return p.type === 'ramp' ? { x: (p.flip ? -1 : 1) * p.w * G / 2, y: p.h * G / 2 } : { x: 0, y: 0 };
+    }
     function follow() {
       var p = carry.piece;
       p.x = Math.max(0, Math.min(C.COLS, Math.round((mouse.x - carry.grab.x) / G)));
@@ -159,7 +180,7 @@
       move: function () { var p = current(); if (p && !carry) pickUp(p, p.id, null, true); },
       turn: function () { var p = current(); if (p) attempt(MR.edits.turns(p)); },
       flip: function () { var p = current(); if (p) attempt([MR.edits.flip(p)]); },
-      length: function () { var p = current(); if (p && p.type === 'ramp') attempt([MR.edits.length(p)]); },
+      length: function () { var p = current(); if (p && MR.edits.length(p)) attempt([MR.edits.length(p)]); },
       remove: function () {
         if (carry) { var from = carry.from; letGo(); if (from !== null) builder.remove(from); sound.lift(); return; }
         if (selected !== null) { builder.remove(selected); sound.lift(); closeAll(); }
@@ -179,6 +200,7 @@
       var h = handleAt(mouse), p;
       if (h) {
         pull = { handle: h, was: Object.assign({}, builder.find(h.id)) };
+        if (h.kind === 'start') { selected = null; pull.dx = mouse.x - builder.start().x * G; pull.dy = mouse.y - builder.start().y * G; }
         spot = null; builder.begin(); refresh(); return;
       }
       p = pieceAt(mouse);
@@ -187,7 +209,8 @@
     root.addEventListener('pointermove', function (e) {
       Object.assign(mouse, point(e)); mouse.inside = e.target === el.canvas;
       if (pull) {
-        if (pull.handle.kind === 'aim') builder.change(pull.handle.id, aimFrom(builder.find(pull.handle.id), mouse.x, mouse.y));
+        if (pull.handle.kind === 'start') builder.moveStart(Math.round((mouse.x - pull.dx) / G), Math.round((mouse.y - pull.dy) / G));
+        else if (pull.handle.kind === 'aim') builder.change(pull.handle.id, aimFrom(builder.find(pull.handle.id), mouse.x, mouse.y));
         else MR.edits.rampEnd(pull.was, pull.handle.high, mouse.x, mouse.y).slice(0, 5).some(function (o) { return builder.change(pull.handle.id, o.to); });
       } else if (carry) follow();
       else if (press && Math.hypot(mouse.x - press.x, mouse.y - press.y) > 6) {
@@ -212,6 +235,7 @@
     });
 
     // ---- Buttons ----
+    KINDS.forEach(function (k) { button(el.kind[k], function () { kind = k; refresh(); }); });
     function button(b, action) {
       b.addEventListener('click', function (e) { if (e.detail) b.blur(); sound.wake(); action(); });
     }
@@ -271,7 +295,7 @@
       var free = game.canBuild(), p = selected !== null ? builder.find(selected) : null, hover = null;
       if (spot) hover = { x: spot.x, y: spot.y, open: true };
       else if (free && mouse.inside && !carry && !pull && !p && !pieceAt(mouse) && !handleAt(mouse)) hover = nearest(mouse);
-      return { handles: handles(), ghost: carry, skip: carry ? carry.from : null, selected: free && !carry ? p : null, spot: hover };
+      return { handles: handles(), ghost: carry, skip: carry ? carry.from : null, pulled: pull ? pull.handle.id : null, selected: free && !carry ? p : null, spot: hover };
     };
   };
 })(window);

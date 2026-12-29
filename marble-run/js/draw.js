@@ -9,6 +9,7 @@
     this.page = sheet(); this.back = sheet(); this.front = sheet(); this.line = sheet();
     this.scale = 0; this.layerScale = 1; this.dirty = true; this.skip = null;
     this.time = 0; this.live = {};    // per-piece animation: spin, recoil and so on
+    this.still = {};                  // ready-made pictures of pieces that are at rest
     this.trail = []; this.pops = []; this.sparks = [];
     this.last = [];                   // everywhere the most recent marble went...
     this.lineDirty = false;           // ...and whether its pencil line needs sketching again
@@ -24,10 +25,24 @@
       c.width = Math.round(C.WIDTH * self.layerScale); c.height = Math.round(C.HEIGHT * self.layerScale);
     });
     this.line.width = this.canvas.width; this.line.height = this.canvas.height;   // only seen from the usual distance
+    this.still = {};
     this.paintPage();
     this.dirty = this.lineDirty = true;
   };
   Scene.prototype.towerChanged = function () { this.dirty = true; };
+
+  // Drawing a piece takes a while, so one that isn't moving is drawn once and reused.
+  Scene.prototype.stamp = function (p, layer, v) {
+    var key = p.id + layer, look = JSON.stringify(p) + v.shots + '/' + v.angle.toFixed(3), s = this.layerScale, q = this.still[key];
+    if (!q || q.look !== look) {
+      var b = MR.pieceBox(p), m = 46, c = q ? q.sheet : sheet();
+      q = this.still[key] = { look: look, sheet: c, x: b.x0 - m, y: b.y0 - m, w: b.x1 - b.x0 + m * 2, h: b.y1 - b.y0 + m * 2 };
+      c.width = Math.ceil(q.w * s); c.height = Math.ceil(q.h * s);
+      var x = c.getContext('2d'); x.setTransform(s, 0, 0, s, -q.x * s, -q.y * s);
+      MR.art[p.type][layer](x, p, v);
+    }
+    this.ctx.drawImage(q.sheet, q.x, q.y, q.sheet.width / s, q.sheet.height / s);
+  };
 
   // The empty page is painted once.
   Scene.prototype.paintPage = function () {
@@ -45,7 +60,8 @@
     b.setTransform(1, 0, 0, 1, 0, 0); b.drawImage(this.page, 0, 0);
     b.setTransform(s, 0, 0, s, 0, 0); f.setTransform(s, 0, 0, s, 0, 0);
     f.clearRect(0, 0, C.WIDTH, C.HEIGHT);
-    MR.art.start.behind(b, level.start); MR.art.start.front(f, level.start);
+    var start = MR.startOf(tower, level);
+    MR.art.start.behind(b, start); MR.art.start.front(f, start);
     MR.art.cup.behind(b, level.cup); MR.art.cup.front(f, level.cup);
     tower.pieces.forEach(function (p) {
       var art = MR.art[p.type];
@@ -65,13 +81,14 @@
   // Called after every movement step so nothing is missed on a slow screen.
   Scene.prototype.watch = function (run, news) {
     var self = this, m = run.world.marble;
+    var hidden = run.world.held && run.world.held.piece.type === 'cannon';   // out of sight in the barrel
     if (run.world.tick % 4 === 0 && !run.world.held) {
       this.trail.push({ x: m.x, y: m.y, v: Math.hypot(m.vx, m.vy) });
       if (this.trail.length > 22) this.trail.shift();
     }
     if (run.world.held) this.trail.length = 0;
     if (run.world.tick % 5 === 0 || run.world.ending) {
-      this.last.push(run.world.held ? null : { x: m.x, y: m.y }); this.lineDirty = true;
+      this.last.push(hidden ? null : { x: m.x, y: m.y }); this.lineDirty = true;
     }
     run.world.events.forEach(function (e) {
       if (e.kind === 'knock') self.piece(e.piece.id).rate = (e.piece.flip ? -1 : 1) * 24;
@@ -99,6 +116,10 @@
     var ctx = this.ctx, s = this.scale, dt = view.seconds, self = this, run = view.run, cam = view.camera;
     this.time += dt;
     var skip = view.skip || null;
+    if (this.dirty) { // forget pictures of pieces that are gone
+      var here = {}; view.tower.pieces.forEach(function (p) { here[p.id + 'live'] = here[p.id + 'over'] = true; });
+      for (var k in this.still) if (!here[k]) delete this.still[k];
+    }
     if (this.dirty || skip !== this.skip) this.paintStill(view.tower, skip, view.level);
     var z = s * cam.zoom;
     ctx.setTransform(z, 0, 0, z, this.canvas.width / 2 - cam.x * z, this.canvas.height / 2 - cam.y * z);
@@ -106,24 +127,32 @@
 
     if (view.mode !== 'running') this.drawLast();
     if (view.spot) this.drawSpot(view.spot);
-    if (view.path) this.drawPath(view.path);
+    view.paths.forEach(function (p) { self.drawPath(p); });
     if (view.mode === 'running') this.drawTrail();
 
     var bodies = {};
     if (run) run.world.bodies.forEach(function (b) { if (b.piece) bodies[b.piece.id] = b; });
-    function drawLive(p) {
+    var running = view.mode === 'running', reach = 230 + 640 / cam.zoom;   // pieces out of the camera's sight are skipped
+    function drawLayer(p, layer) {
       var art = MR.art[p.type], b = bodies[p.id], v = self.piece(p.id);
-      if (!art.live || p.id === skip) return;
-      v.angle += v.rate * dt; v.rate *= Math.exp(-dt * 1.1); v.kick = Math.max(0, v.kick - dt * 2.6);
-      art.live(ctx, p, { angle: v.angle, rate: v.rate, kick: v.kick, time: self.time,
-        shots: b ? b.shots : MR.pieceTypes[p.type].launches, swing: b ? b.swing : 0,
-        loaded: !!(run && b && run.world.held === b) });
+      if (layer === 'live') { v.angle += v.rate * dt; v.rate *= Math.exp(-dt * 1.1); v.kick = Math.max(0, v.kick - dt * 2.6); if (Math.abs(v.rate) < 0.1) v.rate = 0; }
+      if (!art[layer] || p.id === skip || Math.abs(p.x * G - cam.x) > reach || Math.abs(p.y * G - cam.y) > reach) return;
+      var loaded = !!(run && b && run.world.held === b), look = { angle: v.angle, rate: v.rate, kick: v.kick, time: self.time,
+        shots: b ? b.shots : MR.pieceTypes[p.type].launches, swing: b ? b.swing : 0, loaded: loaded, marble: view.marble,
+        reach: b && b.reach, seat: b && b.seat, leaving: b && b.leaving, tick: run ? run.world.tick : 0 };
+      var turning = p.type === 'ferris' ? look.tick : p.type === 'fan' && running;
+      if (!running && p.type === 'fan') look.time = 0;
+      if (turning || loaded || look.swing || look.kick || look.rate) art[layer](ctx, p, look);
+      else self.stamp(p, layer, look);
     }
-    var held = run && run.world.held, inBarrel = run && run.world.bodies.some(function (b) { return b.ignore; });
+    view.tower.pieces.forEach(function (p) { if (MR.art[p.type].air && p.id !== skip) MR.art[p.type].air(ctx, p, running ? self.time : 0); });
+    var held = run && run.world.held && run.world.held.piece.type === 'cannon';
+    var inBarrel = run && run.world.bodies.some(function (b) { return b.ignore && b.piece.type === 'cannon'; });
     // While it leaves the barrel the marble is drawn first, so the cannon covers it.
     if (inBarrel) MR.drawMarble(ctx, view.marble.x, view.marble.y, view.marble.roll);
-    view.tower.pieces.forEach(drawLive);
+    view.tower.pieces.forEach(function (p) { drawLayer(p, 'live'); });
     if (!held && !inBarrel) MR.drawMarble(ctx, view.marble.x, view.marble.y, view.marble.roll);
+    view.tower.pieces.forEach(function (p) { drawLayer(p, 'over'); });
     ctx.drawImage(this.front, 0, 0, C.WIDTH, C.HEIGHT);
 
     if (view.selected) this.drawFrame(view.selected, 'rgba(22,131,230,0.85)');
@@ -162,8 +191,9 @@
       b.x0 = Math.min(b.x0, s.ax - s.r, s.bx - s.r); b.x1 = Math.max(b.x1, s.ax + s.r, s.bx + s.r);
       b.y0 = Math.min(b.y0, s.ay - s.r, s.by - s.r); b.y1 = Math.max(b.y1, s.ay + s.r, s.by + s.r);
     });
-    if (p.type === 'ramp') { b.y0 -= 12; b.y1 += 14; }
-    if (p.type !== 'ramp' && p.type !== 'pinwheel') b.y1 += 22;   // the shot counter underneath
+    if (MR.pieceTypes[p.type].track) { b.y0 -= 12; b.y1 += 14; }
+    if (p.type === 'bucket') b.y1 += 26;
+    if (MR.pieceTypes[p.type].launches) b.y1 += 22;   // the shot counter underneath
     return b;
   };
   Scene.prototype.drawFrame = function (p, color) {
@@ -288,12 +318,18 @@
   // A small picture of a piece for a tray or menu button.
   MR.pieceIcon = function (type, w, h) {
     var c = sheet(), x = c.getContext('2d'), k = 2, p = MR.freshPiece(type, 0, 0);
-    var fit = { ramp: [0.42, -60, -10], pinwheel: [0.6, 0, 0], spring: [0.8, 0, 16], cannon: [0.44, -10, 6], flipper: [0.62, -36, -10] }[type];
+    var fit = { ramp: [0.42, -60, -10], pinwheel: [0.6, 0, 0], spring: [0.8, 0, 16], cannon: [0.44, -10, 6], flipper: [0.62, -36, -10],
+      curve: [0.33, -56, -66], jump: [0.33, -100, -66], seesaw: [0.33, 0, -10], bucket: [0.5, 0, -10], sling: [0.55, -4, -2], ferris: [0.22, 0, -12], glove: [0.5, 0, 14], fan: [0.5, 2, -6] }[type];
     if (type === 'ramp') { p.w = 3; p.h = 1; }
     c.width = w * k; c.height = h * k; c.style.width = w + 'px'; c.style.height = h + 'px';
     x.setTransform(k * fit[0], 0, 0, k * fit[0], w * k / 2, h * k / 2); x.translate(fit[1], fit[2]);
     var art = MR.art[type];
-    if (type === 'ramp') { x.translate(0, -6); art.behind(x, p); art.front(x, p); }
+    if (type === 'curve') p.size = 3;
+    if (type === 'ramp') x.translate(0, -6);
+    if (MR.pieceTypes[type].track) { art.behind(x, p); art.front(x, p); return c; }
+    if (type === 'bucket' || type === 'ferris' || type === 'fan') art.behind(x, p);
+    var look = { shots: C.LAUNCHES, time: 0, hidePips: true, kick: 0 };
+    if (art.over) { art.live(x, p, look); art.over(x, p, look); }
     else art.live(x, p, { shots: C.LAUNCHES, time: 0, hidePips: true });
     return c;
   };

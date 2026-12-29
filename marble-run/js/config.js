@@ -30,6 +30,16 @@
     FLIPPER_LEAN_HINGE: 0.1, FLIPPER_LEAN_TIP: -0.1, // ...but its spot decides the lean, forward to back
     FLIPPER_HOLD: 0.25,       // stays up this long, so a slightly early press still works
 
+    SEESAW_LEN: 110, SEESAW_TILT: 14,             // half its length, and degrees either way
+    SEESAW_HEFT: 2600, SEESAW_REST: 14000,        // how heavy the plank is, and the weight that keeps one end down
+    SEESAW_FASTEST: 8,
+    BUCKET_TIP: 115, BUCKET_POUR: 190,
+    SLING_MIN_SPEED: 320, SLING_SPEED_STEP: 45,
+    FERRIS_R: 92, FERRIS_RING: 70, FERRIS_SEATS: 8,
+    FERRIS_SPEED: 75, FERRIS_EXIT: 55, FERRIS_TOSS: 200,  // degrees a second, where it lets go (from the top), how hard
+    GLOVE_SPEED: 760, GLOVE_LIFT: 10, GLOVE_REACH: 1100,
+    FAN_LENGTH: 260, FAN_WIDTH: 46, FAN_SPEED: 1250, FAN_FADE: 320, FAN_GRIP: 5,
+
     // Run endings
     TESTS: 3,               // practice runs, refilled by each DROP
     MAX_TIME: 60,

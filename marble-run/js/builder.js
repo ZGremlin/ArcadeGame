@@ -27,6 +27,8 @@
   function room(p) {
     var type = MR.pieceTypes[p.type], bars = type.bars(p, 0);
     if (p.type === 'flipper') bars = bars.concat(type.bars(p, 0.5)[0], type.bars(p, 1)[0]);
+    if (type.sweep) type.sweep.forEach(function (s) { bars = bars.concat(type.bars(p, s)); });
+    if (type.room) bars = bars.concat(type.room(p));
     if (p.type === 'cannon') {
       var d = MR.cannonAim(p), X = p.x * G, Y = p.y * G;
       bars.push({ ax: X, ay: Y, bx: X + d.x * 78, by: Y + d.y * 78, r: C.MARBLE_R + 1 });
@@ -42,12 +44,32 @@
     var t0 = ((b.ax - a.ax) * dx + (b.ay - a.ay) * dy) / len, t1 = ((b.bx - a.ax) * dx + (b.by - a.ay) * dy) / len;
     return Math.min(1, Math.max(t0, t1)) - Math.max(0, Math.min(t0, t1)) > 1e-6;
   }
+  // Shaped ramps are many short bars. They may touch another ramp near their ends, but not in the middle.
+  function trackClash(a, b) {
+    function middle(s, t) {
+      for (var i = 3; i < s.length - 2; i++) if (t.some(function (o) { return pointToBar(s[i].ax, s[i].ay, o) < 14; })) return true;
+      return false;
+    }
+    return a.some(function (s) { return b.some(function (t) { return rampClash(s, t); }); }) || middle(a, b) || middle(b, a);
+  }
+  function track(p) { return MR.pieceTypes[p.type].track; }
+  function near(a, b) { // a quick check first, so a page full of pieces stays quick to build on
+    function box(s) {
+      return s.reduce(function (o, t) {
+        return [Math.min(o[0], t.ax - t.r, t.bx - t.r), Math.min(o[1], t.ay - t.r, t.by - t.r), Math.max(o[2], t.ax + t.r, t.bx + t.r), Math.max(o[3], t.ay + t.r, t.by + t.r)];
+      }, [1e9, 1e9, -1e9, -1e9]);
+    }
+    var m = box(a), n = box(b);
+    return m[0] < n[2] + 20 && n[0] < m[2] + 20 && m[1] < n[3] + 20 && n[1] < m[3] + 20;
+  }
   function clash(p, q) {
     var a = room(p), b = room(q);
-    if (p.type === 'ramp' && q.type === 'ramp') return rampClash(a[0], b[0]);
-    var ramp = p.type === 'ramp' ? p : q.type === 'ramp' ? q : null, other = ramp === p ? q : p;
+    if (!near(a, b)) return false;
+    if (track(p) && track(q)) return trackClash(a, b);
+    var ramp = track(p) ? p : track(q) ? q : null, other = ramp === p ? q : p;
     if (ramp && other.type === 'flipper') {   // a ramp may lead straight onto the flipper's hinge
-      var r = MR.pieceTypes.ramp.bars(ramp)[0], X = other.x * G, Y = other.y * G;
+      var all = MR.pieceTypes[ramp.type].bars(ramp), X = other.x * G, Y = other.y * G;
+      var r = { ax: all[0].ax, ay: all[0].ay, bx: all[all.length - 1].bx, by: all[all.length - 1].by };
       if ((r.ax === X && r.ay === Y) || (r.bx === X && r.by === Y)) {
         // ...as long as it arrives from behind it or from above.
         var fx = r.ax === X && r.ay === Y ? r.bx : r.ax;
@@ -62,6 +84,7 @@
     return MR.cupBars(cup).concat({ ax: x - 66, ay: y, bx: x + 66, by: y, r: 4 });
   }
 
+  function put(tower, from) { tower.pieces = from.pieces; if (from.start) tower.start = from.start; else delete tower.start; }
   function copy(o) { return JSON.parse(JSON.stringify(o)); }
 
   function Builder(tower, level) {
@@ -82,9 +105,28 @@
     return (this.level.supply[type] || 0) - this.tower.pieces.filter(function (p) { return p.type === type; }).length;
   };
 
+  B.start = function () { return MR.startOf(this.tower, this.level); };
+  // The sandbox's start can go anywhere the marble has room.
+  B.startFits = function (x, y) {
+    var cup = this.level.cup, inside = Math.abs(x - cup.x) <= 1 && y >= cup.y && y <= cup.y + 2;
+    return x >= 1 && x < C.COLS && y >= 1 && y < C.ROWS && !inside &&
+      cupRoom(this.level.cup).every(function (s) { return pointToBar(x * G, y * G, s) > C.MARBLE_R + s.r + 2; }) &&
+      this.tower.pieces.every(function (q) {
+        return room(q).every(function (s) { return pointToBar(x * G, y * G, s) > C.MARBLE_R + s.r + 2; });
+      });
+  };
+  B.moveStart = function (x, y) {
+    var now = this.start();
+    if (!this.level.moveStart) return false;
+    if (now.x === x && now.y === y) return true;
+    if (!this.startFits(x, y)) return false;
+    this.apply(function (t) { t.start = { x: x, y: y }; });
+    return true;
+  };
+
   // Would this piece fit? A piece never clashes with itself (same id).
   B.fits = function (p) {
-    var bars = room(p), start = this.level.start, ok = bars.every(function (s) {
+    var bars = room(p), start = this.start(), ok = bars.every(function (s) {
       return s.ax >= 0 && s.bx >= 0 && s.ax <= C.WIDTH && s.bx <= C.WIDTH && s.ay >= 0 && s.by >= 0 && s.ay <= C.HEIGHT && s.by <= C.HEIGHT &&
         pointToBar(start.x * G, start.y * G, s) > C.MARBLE_R + s.r + 2;
     });
@@ -134,39 +176,44 @@
     this.apply(function (t) { t.pieces = t.pieces.filter(function (p) { return p.id !== id; }); });
   };
   B.replace = function (tower) {
-    if (JSON.stringify(tower) !== JSON.stringify(this.tower)) this.apply(function (t) { t.pieces = tower.pieces; });
+    if (JSON.stringify(tower) !== JSON.stringify(this.tower)) this.apply(function (t) { put(t, tower); });
   };
   B.undo = function () {
     if (!this.past.length) return false;
-    this.future.push(copy(this.tower)); this.tower.pieces = this.past.pop().pieces; this.onChange(); return true;
+    this.future.push(copy(this.tower)); put(this.tower, this.past.pop()); this.onChange(); return true;
   };
   B.redo = function () {
     if (!this.future.length) return false;
-    this.past.push(copy(this.tower)); this.tower.pieces = this.future.pop().pieces; this.onChange(); return true;
+    this.past.push(copy(this.tower)); put(this.tower, this.future.pop()); this.onChange(); return true;
   };
 
   // ---- Turning, flipping and resizing: each returns the new settings ----
   MR.edits = {
     turns: function (p) { // every position after this one, in order
-      var out = [], i, k;
+      var out = [], i, k, type = MR.pieceTypes[p.type];
+      if (type.turns) return type.turns(p);
       if (p.type === 'ramp') {
         var sizes = MR.rampShapes.filter(function (s) { return s.w === p.w; });
         for (i = 1; i < sizes.length; i++) out.push({ h: sizes[(p.h + i) % sizes.length].h });
       } else if (p.type === 'spring') {
         k = MR.springAngles.indexOf(p.tilt);
         for (i = 1; i < MR.springAngles.length; i++) out.push({ tilt: MR.springAngles[(k + i) % MR.springAngles.length] });
-      } else if (p.type === 'cannon') {
-        for (i = 1; i < 19; i++) out.push({ angle: (Math.round(p.angle / 10) - i + 38) % 19 * 10 });
       }
       return out;
     },
     flip: function (p) {
+      if (MR.pieceTypes[p.type].mirror) return MR.pieceTypes[p.type].mirror(p);
       if (p.type === 'spring') return { tilt: -p.tilt || 0 };
       if (p.type === 'cannon') return { angle: 180 - p.angle };
       if (p.type === 'ramp') return { flip: !p.flip, x: p.x + (p.flip ? -p.w : p.w) }; // stays in the same place
       return { flip: !p.flip };
     },
-    length: function (p) { return { w: p.w === 6 ? 3 : 6, h: p.w === 6 ? Math.min(p.h, 3) : p.h }; },
+    // Ramps switch between long and short; curves step through their sizes. Other pieces: null.
+    length: function (p) {
+      var sizes = MR.pieceTypes[p.type].sizes;
+      if (sizes) return { size: sizes[(sizes.indexOf(p.size) + 1) % sizes.length] };
+      return p.type === 'ramp' ? { w: p.w === 6 ? 3 : 6, h: p.w === 6 ? Math.min(p.h, 3) : p.h } : null;
+    },
     // Drag one end of a ramp; the other end stays put.
     rampEnd: function (p, highEnd, x, y) {
       var d = p.flip ? -1 : 1, fx = highEnd ? p.x + d * p.w : p.x, fy = highEnd ? p.y + p.h : p.y, options = [];
@@ -192,7 +239,7 @@
     if (type === 'pinwheel' || type === 'flipper') p.flip = false;
     if (type === 'spring') p.tilt = 0;
     if (type === 'cannon') { p.angle = 60; p.power = 8; }
-    return p;
+    return Object.assign(p, MR.pieceTypes[type].fresh);
   };
 
   // Find a way to fit a new piece at a clicked spot: as it comes, then turned,
@@ -210,6 +257,8 @@
       var all = ways(p);
       if (type === 'ramp') {
         all = all.concat(ways(Object.assign({}, p, { w: 3 })), ways(Object.assign({}, p, { flip: true })), ways(Object.assign({}, p, { w: 3, flip: true })));
+      } else if (type === 'curve') {
+        [2, 3].forEach(function (s) { all.push(Object.assign({}, p, { size: s }), Object.assign({}, p, { size: s, flip: true })); });
       } else if (p.flip === false) all.push(Object.assign({}, p, { flip: true }));
       for (k = 0; k < all.length; k++) if (self.fits(all[k])) return all[k];
     }

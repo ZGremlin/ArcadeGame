@@ -12,7 +12,7 @@
   Score.prototype.update = function (world) {
     for (var i = 0; i < world.events.length; i++) {
       var e = world.events[i];
-      if (e.kind !== 'touch' || this.touched.indexOf(e.piece) >= 0) continue;
+      if ((e.kind !== 'touch' && e.kind !== 'gust') || this.touched.indexOf(e.piece) >= 0) continue;
       this.touched.push(e.piece);
       this.bonus += C.PIECE_BONUS;
       this.news.push({ text: '+' + C.PIECE_BONUS, x: e.x, y: e.y });

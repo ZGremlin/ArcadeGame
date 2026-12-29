@@ -10,18 +10,32 @@
 
 ## Levels
 
-- **Free build** is the open page with every piece and a starter tower.
+- **Sandbox** is the open page: every piece, as many as you like, and a starter tower to play with. Drag the start (or its yellow dot) to drop the marble from anywhere.
 - **Twelve levels**, slowly getting harder, each have their own start, cup and pieces. **All levels** opens the page for picking one. Reaching the cup earns one star; the score targets earn two and three. Nothing is locked.
 - Each level opens with a piece or two placed, so you can DROP right away and build on from there.
 - After a run, a pencil line shows where the marble went.
 
 ## Building
 
-- Drag a piece up from the tray, or click an empty square and pick one.
+- Drag a piece up from the tray, or click an empty square and pick one. In the sandbox the tray has three tabs: Ramps, Launchers and Movers.
 - Click a piece to move, rotate, flip or remove it. You can also just drag it. Dropping it on the tray removes it.
-- **Yellow dots** can be dragged: one aims the cannon, and a clicked ramp has one at each end.
+- **Yellow dots** can be dragged: they aim cannons and slingshots, move the sandbox's start, and a clicked ramp has one at each end.
 - Keys: **R** rotate, **F** flip, **Delete** remove, **Esc** cancel, **Ctrl+Z** undo, **Ctrl+Y** redo, **M** mute.
 - **Starter tower** (or **Start over** in a level) goes back to the beginning. Undo returns yours.
+
+## Pieces
+
+| Piece | What it does |
+| --- | --- |
+| Ramp, Curve, Ski jump | Roll the marble along, turn a fall sideways, or kick it up at the end |
+| Spring, Cannon, Slingshot, Flipper, Boxing glove | Launch the marble, twice each per run. The glove waits for the marble to land on its platform |
+| Pinwheel | Throws the marble the way it turns, and adds 1 to the multiplier |
+| See-saw | Tips under the marble. Marbles roll on best when the pivot is level with the end of a ramp |
+| Bucket | Catches the marble, then tips over and pours it out |
+| Ferris wheel | Carries the marble over the top and lets go on the other side |
+| Fan | Blows a marble that falls past it. Other pieces block the breeze |
+
+The curve, ski jump, slingshot, boxing glove, see-saw, bucket, Ferris wheel and fan are only in the sandbox so far.
 
 Each level's best score, stars and tower are remembered in the browser.
 
@@ -30,13 +44,13 @@ Each level's best score, stars and tower are remembered in the browser.
 | File | What it does |
 | --- | --- |
 | `js/config.js` | Every number that shapes the feel: gravity, bounce, launch speeds, points |
-| `js/levels.js` | Free build and the levels: start, cup, pieces and star targets |
-| `js/pieces.js` | The five pieces and what each does when hit |
+| `js/levels.js` | The sandbox and the levels: start, cup, pieces and star targets |
+| `js/pieces.js`, `js/machines.js` | The first five pieces, the eight later ones, and what each does |
 | `js/physics.js` | Marble movement |
 | `js/scoring.js` | Points and multiplier |
 | `js/tower.js` | The starter tower, and saving in the browser |
 | `js/builder.js` | Building rules, supply limits, undo and redo |
-| `js/ink.js`, `js/draw-pieces.js`, `js/draw.js` | Drawing |
+| `js/ink.js`, `js/draw-pieces.js`, `js/draw-machines.js`, `js/draw.js` | Drawing |
 | `js/camera.js` | Following the marble |
 | `js/sound.js` | Sounds, all made in code |
 | `js/controls.js` | Mouse, keyboard and buttons |
@@ -45,5 +59,5 @@ Each level's best score, stars and tower are remembered in the browser.
 
 ## Status
 
-Proof of concept done, plus round 1: three test levels, an easier flipper and the last-run line. The levels then got an opening piece each, a gentler third level, and a slim result strip that keeps the run in view. After that came the full set of twelve levels.
+Proof of concept done, plus round 1: three test levels, an easier flipper and the last-run line. The levels then got an opening piece each, a gentler third level, and a slim result strip that keeps the run in view. After that came the full set of twelve levels, then eight new pieces and a sandbox with endless pieces and a movable start.
 Next is a playtest with people who haven't seen it.

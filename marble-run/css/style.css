@@ -40,6 +40,11 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
 .pieces canvas { pointer-events: none; }
 .pieces b { font-weight: normal; color: #c8432f; }
 #tray { margin: 0 auto; }
+#kinds { display: flex; flex-direction: column; gap: 3px; margin-left: auto; }
+#kinds + #tray { margin-left: 0; }
+#kinds[hidden] + #tray { margin-left: auto; }
+#kinds button { width: 92px; height: 25px; padding: 0; font-size: 19px; border-width: 2px; border-radius: 9px 7px 10px 7px; box-shadow: none; background: #e3d6b4; }
+#kinds button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
 
 #levels { position: absolute; inset: 0 0 auto; height: 48px; padding: 6px 16px 0; display: flex; gap: 8px; background: #e3d6b4; border-bottom: 3px solid var(--ink); }
 #levels button { height: 39px; font-size: 23px; padding: 0 16px; display: flex; align-items: center; gap: 10px; background: #f1e7cd; box-shadow: none;
@@ -66,6 +71,9 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
 [hidden] { display: none !important; }
 #piece-menu button { height: 42px; font-size: 24px; padding: 0 13px; border-width: 2px; box-shadow: none; }
 #piece-menu #remove { background: #f0b3aa; }
+#add-menu > div { display: contents; }
+#add-menu.many { flex-direction: column; }
+#add-menu.many > div { display: flex; gap: 6px; }
 .menu .pieces button, #add-menu button { cursor: pointer; }
 
 /* A slim strip along the top, so the run and its pencil line stay in view. */

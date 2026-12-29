@@ -6,7 +6,7 @@
   var CUP_QUIET = 1.1;   // after the cup's bounce, seconds before it can sound again
 
   function Sound(muted) {
-    this.muted = muted; this.ac = null; this.lastBump = 0; this.lastCup = -9; this.notes = 0;
+    this.muted = muted; this.ac = null; this.lastBump = 0; this.lastCup = -9; this.lastClack = -9; this.notes = 0;
   }
   var S = Sound.prototype;
 
@@ -73,6 +73,20 @@
       this.tone('triangle', 260 + e.strength * 0.12, 150, 0.07, loud); this.tone('sine', 1900, 1500, 0.03, loud * 0.4);
     } else if (e.kind === 'knock') {
       for (i = 0; i < 7; i++) this.tone('square', 900 - i * 40, 700 - i * 40, 0.025, 0.07 * (1 - i / 8), i * (0.03 + i * 0.006));
+    } else if (e.kind === 'catch' && type !== 'cannon') {
+      if (type === 'bucket') { this.tone('triangle', 300, 170, 0.12, 0.4); this.tone('sine', 1150, 1080, 0.09, 0.07); }
+      if (type === 'ferris') { this.tone('triangle', 460, 380, 0.07, 0.25); this.tone('sine', 920, 900, 0.1, 0.07, 0.05); }
+      if (type === 'sling') { this.tone('triangle', 150, 90, 0.08, 0.3); this.tone('sawtooth', 130, 260, 0.36, 0.05, 0.08); }
+      if (type === 'glove') { this.tone('triangle', 240, 150, 0.08, 0.35); this.tone('sine', 700, 1050, 0.09, 0.08, 0.1); }
+    } else if (e.kind === 'pour') {
+      if (type === 'bucket') { this.tone('triangle', 230, 340, 0.12, 0.22); this.tone('triangle', 200, 150, 0.08, 0.25, 0.1); }
+      else { this.tone('sine', 1319, 1319, 0.26, 0.13); this.tone('triangle', 380, 260, 0.07, 0.22); }
+    } else if (e.kind === 'clack') {
+      if (now - this.lastClack < 0.15) return;
+      this.lastClack = now;
+      this.tone('triangle', 210, 120, 0.09, Math.min(0.42, 0.12 + e.strength / 900)); this.tone('square', 640, 420, 0.02, 0.05);
+    } else if (e.kind === 'gust') {              // one soft breath, not a steady blow
+      this.puff(750, 0.3, 0.32);
     } else if (e.kind === 'catch') {
       this.tone('sine', 190, 90, 0.16, 0.5); this.tone('square', 120, 340, 0.34, 0.035, 0.05);
     } else if (e.kind === 'swing') {
@@ -80,6 +94,8 @@
     } else if (e.kind === 'launch') {
       if (type === 'spring') { this.tone('triangle', 180, 720, 0.26, 0.4); this.tone('sine', 360, 1300, 0.2, 0.12, 0.02); }
       if (type === 'cannon') { this.puff(1500, 0.42, 1.3); this.tone('sine', 150, 38, 0.36, 0.95); }
+      if (type === 'sling') { this.tone('sawtooth', 330, 120, 0.16, 0.14); this.tone('triangle', 520, 190, 0.2, 0.42); this.puff(1800, 0.08, 0.35); }
+      if (type === 'glove') { this.tone('triangle', 170, 60, 0.16, 0.8); this.tone('sine', 420, 880, 0.18, 0.12, 0.05); this.puff(1100, 0.07, 0.6); }
       if (type === 'flipper') { this.tone('triangle', 420, 170, 0.09, 0.45); this.puff(2200, 0.05, 0.4); }
     }
   };

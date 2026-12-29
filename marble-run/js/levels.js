@@ -1,4 +1,4 @@
-// The places you can play: free build, and twelve levels that slowly get harder.
+// The places you can play: the sandbox, and twelve levels that slowly get harder.
 // Each has a start, a cup and a supply of pieces. Levels also have star targets,
 // and an opening: a piece or two already placed, so there is something to DROP on right away.
 //
@@ -6,15 +6,17 @@
 // top right corner and of the result strip along the top (squares 6 to 24, rows 0 to 2).
 (function (root) {
   'use strict';
-  var MR = root.MR;
+  var MR = root.MR, MANY = Infinity;
 
   function ramp(id, x, y, w, h, flip) { return { id: id, type: 'ramp', x: x, y: y, w: w, h: h, flip: !!flip }; }
   function spring(id, x, y, tilt) { return { id: id, type: 'spring', x: x, y: y, tilt: tilt }; }
   function cannon(id, x, y, angle, power) { return { id: id, type: 'cannon', x: x, y: y, angle: angle, power: power }; }
 
   MR.levels = [
-    { id: 'free', name: 'Free build', start: { x: 2, y: 1 }, cup: { x: 29, y: 14 },
-      supply: { ramp: 6, pinwheel: 2, spring: 2, cannon: 1, flipper: 1 } },
+    // The sandbox: every piece, as many as you like, and a start you can drag anywhere.
+    { id: 'free', name: 'Sandbox', start: { x: 2, y: 1 }, cup: { x: 29, y: 14 }, moveStart: true,
+      supply: { ramp: MANY, curve: MANY, jump: MANY, pinwheel: MANY, spring: MANY, cannon: MANY, flipper: MANY,
+        sling: MANY, glove: MANY, seesaw: MANY, bucket: MANY, ferris: MANY, fan: MANY } },
 
     { id: 'steps', name: 'Down the steps', start: { x: 3, y: 1 }, cup: { x: 22, y: 14 },
       supply: { ramp: 3, pinwheel: 1 }, targets: [1200, 2200], opening: [ramp(1, 2, 3, 6, 2)] },
@@ -45,6 +47,9 @@
   MR.level = function (id) {
     return MR.levels.filter(function (l) { return l.id === id; })[0] || MR.levels[0];
   };
+
+  // Where the marble drops from. Only the sandbox lets the player move it.
+  MR.startOf = function (tower, level) { return (level.moveStart && tower.start) || level.start; };
 
   // Stars need the cup. The second and third also need the score.
   MR.starsFor = function (level, ending, score) {

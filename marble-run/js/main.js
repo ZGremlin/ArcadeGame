@@ -13,14 +13,27 @@
   var recent = level.targets ? level : null, mapOpen = false;   // the level tab, and the page for picking one
   var mode = 'ready';             // 'ready' | 'running' | 'done'
   var practice = false;           // is this run a TEST?
-  var run = null, clock = new MR.Clock(), flipWaiting = false, path = null, cardWaiting = false;
+  var run = null, clock = new MR.Clock(), flipWaiting = false, paths = [], replanNow = true, planFor = null, MOST_LINES = 3, cardWaiting = false;
   var marble = { x: 0, y: 0, roll: 0 }, before = { x: 0, y: 0 };
   var message = '', messageUntil = 0;
 
-  function parkMarble() { marble.x = before.x = level.start.x * C.CELL; marble.y = before.y = level.start.y * C.CELL; marble.roll = 0; }
+  function parkMarble() {
+    var s = builder.start();
+    marble.x = before.x = s.x * C.CELL; marble.y = before.y = s.y * C.CELL; marble.roll = 0;
+  }
   function replan() {
-    var c = builder.tower.pieces.filter(function (p) { return p.type === 'cannon'; })[0];
-    path = c ? MR.cannonPath(builder.tower, c, level) : null;
+    replanNow = true;                         // worked out once per frame, however much changed
+  }
+  // Dotted aiming lines. With more than three things to aim, only the one being used shows its line.
+  function plan(view) {
+    var aimed = builder.tower.pieces.filter(MR.canAim), using = view.pulled || (view.selected ? view.selected.id : null);
+    if (aimed.length <= MOST_LINES) using = null;
+    if (replanNow || using !== planFor) {
+      if (aimed.length > MOST_LINES) aimed = aimed.filter(function (p) { return p.id === using; });
+      paths = aimed.map(function (p) { return { id: p.id, line: MR.cannonPath(builder.tower, p, level) }; });
+      replanNow = false; planFor = using;
+    }
+    return paths.filter(function (p) { return p.id !== view.skip; }).map(function (p) { return p.line; });
   }
 
   // ---- Words and numbers on screen ----
@@ -38,6 +51,7 @@
       return builder.tower.pieces.some(function (p) { return p.type === 'flipper'; }) ? 'Press Space to swing the flipper' : '';
     }
     if (mode === 'ready' && level.opening && builder.tower.pieces.length <= level.opening.length) return 'Press DROP to see where the marble goes, then build on from there';
+    if (mode === 'ready' && level.moveStart) return 'Click an empty square to add a piece. Drag the start to move it';
     return mode === 'ready' ? 'Click an empty square to add a piece, or click a piece to change it' : '';
   }
   function showMode() {
@@ -135,7 +149,7 @@
       c.lastChild.innerHTML = starRow(got); c.className = l === level ? 'here' : '';
       c.setAttribute('aria-label', nameOf(l) + ', ' + got + ' of 3 stars');
     });
-    tab($('go-free'), 'Free build', '', !mapOpen && !level.targets);
+    tab($('go-free'), MR.levels[0].name, '', !mapOpen && !level.targets);
     tab($('go-map'), 'All levels', star(true) + '<b>' + total + ' of ' + all.length * 3 + '</b>', mapOpen);
     $('go-map').setAttribute('aria-expanded', String(mapOpen));
     $('go-level').hidden = !recent;
@@ -197,15 +211,20 @@
     label.appendChild(count); b.appendChild(MR.pieceIcon(type, w, h)); b.appendChild(label);
     return { button: b, count: count };
   }
-  var parts = { canvas: $('board'), pieceMenu: $('piece-menu'), addMenu: $('add-menu'), tray: {}, add: {} };
+  var rows = {};                    // the add menu's rows, one for each kind of piece
+  var parts = { canvas: $('board'), pieceMenu: $('piece-menu'), addMenu: $('add-menu'), tray: {}, add: {}, kinds: $('kinds'), kind: {} };
+  ['ramps', 'launch', 'move'].forEach(function (k) {
+    parts.kind[k] = $('kind-' + k); rows[k] = document.createElement('div'); $('add-menu').appendChild(rows[k]);
+  });
   ['drop', 'test', 'stop', 'starter', 'mute', 'undo', 'redo', 'move', 'turn', 'flip', 'length', 'remove'].forEach(function (id) { parts[id] = $(id); });
   Object.keys(MR.pieceTypes).forEach(function (t) {
     parts.tray[t] = pieceButton(t, 80, 46); $('tray').appendChild(parts.tray[t].button);
-    parts.add[t] = pieceButton(t, 80, 46); $('add-menu').appendChild(parts.add[t].button);
+    parts.add[t] = pieceButton(t, 80, 46); rows[MR.pieceTypes[t].group].appendChild(parts.add[t].button);
   });
   var controls = new MR.Controls(game, parts);
   builder.onChange = function () {
     if (!builder.heldBack) MR.storage.saveTower(level, builder.tower);
+    if (mode !== 'running') parkMarble();
     scene.towerChanged(); replan(); controls.refresh();
   };
   $('result').addEventListener('click', game.touched);
@@ -248,7 +267,7 @@
 
     var view = controls.view();
     view.tower = builder.tower; view.level = level; view.run = run; view.marble = marble; view.mode = mode; view.camera = camera; view.seconds = seconds;
-    view.path = mode !== 'running' && !(view.ghost && view.ghost.piece.type === 'cannon') ? path : null;
+    view.paths = mode !== 'running' ? plan(view) : [];
     scene.draw(view);
     root.requestAnimationFrame(frame);
   }
