@@ -37,7 +37,7 @@
 | Ramp, Curve, Ski jump | Roll the marble along, turn a fall sideways, or kick it up at the end |
 | Straight | A flat track, 1 to 8 squares long. It clicks onto the ends of ramps, curves, loops and flippers, and the marble rolls across the join without a bump |
 | Loop | Carries the marble right round, from either side, if it arrives fast enough: a drop of about 4 squares for the small one, 6 for the big one. Too slow and it rolls back out |
-| Spring, Cannon, Slingshot, Flipper, Boxing glove | Launch the marble, twice each per run. The glove waits for the marble to land on its platform |
+| Spring, Cannon, Slingshot, Flipper, Boxing glove | Launch the marble, twice each per run. The glove waits for the marble to land on its platform. The flipper throws the marble forward, the way it points: flip early for a high throw, late for a low one |
 | Pinwheel | Throws the marble the way it turns, and adds 1 to the multiplier |
 | See-saw | Tips under the marble. Marbles roll on best when the pivot is level with the end of a ramp |
 | Bucket | Catches the marble, then tips over and pours it out |

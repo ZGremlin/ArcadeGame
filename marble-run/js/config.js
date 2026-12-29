@@ -27,8 +27,8 @@
     FLIPPER_LEN: 84, FLIPPER_R: 8,
     FLIPPER_REST: 14, FLIPPER_SWING: 50,          // degrees: resting droop, total swing
     FLIPPER_UP_SPEED: 7, FLIPPER_DOWN_SPEED: 5,   // radians per second
-    FLIPPER_LAUNCH: 640,                          // same strength wherever the marble is on the arm...
-    FLIPPER_LEAN_HINGE: 0.1, FLIPPER_LEAN_TIP: -0.1, // ...but its spot decides the lean, forward to back
+    FLIPPER_LAUNCH: 760,                          // same strength wherever the marble is on the arm, always forward...
+    FLIPPER_AIM_HINGE: 62, FLIPPER_AIM_TIP: 42,   // ...but its spot decides the angle: high near the hinge, far near the tip
     FLIPPER_HOLD: 0.25,       // stays up this long, so a slightly early press still works
 
     SEESAW_LEN: 110, SEESAW_TILT: 14,             // half its length, and degrees either way
