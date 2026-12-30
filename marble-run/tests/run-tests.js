@@ -3,7 +3,7 @@
 // Or one part at a time, side by side: node tests/run-tests.js pieces   (or: basics, joins, building, levels)
 'use strict';
 const path = require('path'), fs = require('fs'), J = path.join(__dirname, '..', 'js');
-['config', 'levels', 'pieces', 'machines', 'physics', 'scoring', 'shop', 'tower', 'builder'].forEach(f => require(path.join(J, f + '.js')));
+['config', 'levels', 'pieces', 'machines', 'physics', 'scoring', 'shop', 'tower', 'builder', 'menu'].forEach(f => require(path.join(J, f + '.js')));
 const MR = globalThis.MR, C = MR.config;
 let failed = 0;
 const only = process.argv[2], part = name => !only || only === name;
@@ -352,11 +352,34 @@ if (part('building')) {
     check('a straight stretches from either end, 1 to 8 squares', pull(false, 9.1) === '2,7' && pull(false, 30) === '2,8' && pull(true, 8.8) === '9,1' && pull(true, 5) === '5,5');
   }
 
+  { // One cup in the sandbox, in three sizes
+    const b = new MR.Builder({ pieces: [] }, box), cup = b.add(Object.assign(MR.freshPiece('cup', 0, 0), { x: 20, y: 9, size: 1 })), sizes = [];
+    [2, 3, 1].forEach(size => { b.change(cup.id, { size }); sizes.push(MR.cupForm(b.cup()).mouth); });
+    check('the sandbox cup changes between small, medium and large', sizes[2] < sizes[0] && sizes[0] < sizes[1] && b.left('cup') === 0 && b.cup().x === 20, sizes.join(', '));
+    const run = new MR.Run(MR.menuPicture, box); while (!run.world.ending) run.step(false);
+    check('the marble in the start menu\'s picture reaches its cup, by way of every piece', run.world.ending === 'cup' && Object.keys(run.score.touched).length === 4, run.world.ending);
+  }
+
   // Damaged or old saves
-  const store = {}; globalThis.localStorage = { getItem: k => k in store ? store[k] : null, setItem: (k, v) => { store[k] = v; } };
+  const store = {}; globalThis.localStorage = { getItem: k => k in store ? store[k] : null, setItem: (k, v) => { store[k] = v; }, removeItem: k => { delete store[k]; } };
   const bad = ['{', 'null', '{"pieces":[{"type":"ramp"}]}', '{"pieces":[{"id":1,"type":"toString","x":1,"y":1}]}', '{"pieces":[{"id":1,"type":"ramp","x":1,"y":1,"w":5,"h":9}]}',
     '{"pieces":[{"id":1,"type":"ball","x":0,"y":1}]}', '{"pieces":[{"id":1,"type":"ball","x":3,"y":3},{"id":2,"type":"ball","x":9,"y":3}]}'];
   check('a damaged save is ignored', bad.every(v => { store['marble-run.tower.v2'] = v; return MR.storage.loadTower(box) === null; }));
+  { // Continue Game and New Game
+    const st = MR.storage, A = MR.levels[1], Z = MR.levels[7], put = (k, v) => { store['marble-run.' + k + '.v1'] = JSON.stringify(v); };
+    Object.keys(store).forEach(k => delete store[k]);
+    check('with nothing saved there is no game to continue', st.loadGame() === null && !MR.levels.some(l => st.played(l)));
+    put('level', Z.id); const viaPlace = st.loadGame() === Z; put('level', 'free'); st.saveStars(A, 2); const viaStars = st.loadGame() === A; st.saveGame(Z);
+    check('a game goes on from its last level, also after the sandbox and from older saves', viaPlace && viaStars && st.loadGame() === Z);
+    put('game', 'nonsense'); const odd = st.loadGame() === A; st.saveGame(Z);
+    const mineToo = { pieces: [{ id: 1, type: 'ball', x: 9, y: 3 }] }; st.saveTower(box, mineToo); st.saveBest(A, 900); st.saveCoins(777); st.saveMute(true); st.saveTests(1); put(A.id + '.extra', { ramp: 2 }); st.saveTower(A, { pieces: [{ id: 1, type: 'pinwheel', x: 9, y: 9, flip: false }] });
+    store['marble-run.marble.v1'] = '"#D8402F"'; const colour = st.loadColor() === '#d8402f';
+    const had = st.played(A); st.clearGame();
+    check('a new game clears the levels and coins, and keeps the sandbox and the sound setting', odd && had && !MR.levels.some(l => st.played(l)) && st.loadGame() === null && st.loadCoins() === null && st.loadTests() === C.TESTS && st.loadMute() && snap({ tower: st.loadTower(box) }) === JSON.stringify(mineToo));
+    MR.marbleColors = ['#1683e6']; store['marble-run.marble.v1'] = '"red;x"'; const wrong = st.loadColor() === '#1683e6'; delete store['marble-run.marble.v1'];
+    check('the marble color is remembered, and a damaged one ignored', colour && wrong && st.loadColor() === '#1683e6');
+    Object.keys(store).forEach(k => delete store[k]);
+  }
   // Sandboxes saved before the page became empty
   delete store['marble-run.tower.v2']; const old = t => { store['marble-run.tower.v1'] = JSON.stringify(t); return MR.storage.loadTower(box); };
   const mine = MR.starterTower(); mine.pieces[0].x = 0; const kept = old(mine), moved = old(Object.assign({ start: { x: 20, y: 3 } }, mine));

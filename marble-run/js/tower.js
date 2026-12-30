@@ -24,10 +24,13 @@
   function write(key, value) {
     try { root.localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* not saved */ }
   }
+  function drop(key) {
+    try { root.localStorage.removeItem(key); } catch (e) { /* nothing was saved */ }
+  }
   function key(level, what) { return level.id === 'free' ? 'marble-run.' + what + '.v1' : 'marble-run.' + level.id + '.' + what + '.v1'; }
   // The sandbox has kept its first name, 'free'. Its page moved to a new name when it became empty: see oldPage.
   function towerKey(level) { return level.open ? 'marble-run.tower.v2' : key(level, 'tower'); }
-  var TESTS = 'marble-run.tests.v1', MUTE = 'marble-run.mute.v1', PLACE = 'marble-run.level.v1', ACTION = 'marble-run.camera.v1', COINS = 'marble-run.coins.v1';
+  var TESTS = 'marble-run.tests.v1', MUTE = 'marble-run.mute.v1', PLACE = 'marble-run.level.v1', ACTION = 'marble-run.camera.v1', COINS = 'marble-run.coins.v1', GAME = 'marble-run.game.v1', COLOR = 'marble-run.marble.v1';
 
   // The sandbox used to begin with a starter tower, a start and a cup. If the player built something
   // there, bring it over with its ball and cup. An untouched starter makes way for the empty page.
@@ -98,6 +101,25 @@
     saveCoins: function (n) { write(COINS, n); },
     loadPlace: function () { return MR.level(read(PLACE)); },
     savePlace: function (level) { write(PLACE, level.id); },
+    // The level that Continue Game goes back to, or null. Before the start menu this was worked out from the last page open.
+    loadGame: function () {
+      var l = MR.level(read(GAME)), place = MR.level(read(PLACE)), s = MR.storage;
+      if (l.targets) return l;
+      if (place.targets) return place;
+      return MR.levels.filter(function (l) { return s.played(l); }).pop() || null;
+    },
+    saveGame: function (level) { write(GAME, level.id); },
+    played: function (level) { // has anything been done in this level?
+      var t = this.loadTower(level);
+      return !!level.targets && (this.loadStars(level) > 0 || this.loadBest(level) > 0 || Object.keys(this.loadExtra(level)).length > 0 || !!(t && t.pieces.length));
+    },
+    // A new game: every level as if it had never been played. The sandbox and the settings are left alone.
+    clearGame: function () {
+      MR.levels.forEach(function (l) { if (l.targets) ['best', 'stars', 'tower', 'extra'].forEach(function (what) { drop(key(l, what)); }); });
+      [GAME, COINS, TESTS].forEach(drop);
+    },
+    loadColor: function () { var c = read(COLOR); return typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? c.toLowerCase() : MR.marbleColors[0]; },
+    saveColor: function (c) { write(COLOR, c); },
     loadTests: function () { var n = read(TESTS); return whole(n, 0, C.TESTS) ? n : C.TESTS; },
     saveTests: function (n) { write(TESTS, n); },
     loadMute: function () { return read(MUTE) === true; },

@@ -8,7 +8,7 @@
   var COLOR = MR.colors = {
     ramp: '#a9b583', rampInside: '#cdd3ab', bracket: '#9c8b78',
     flipper: '#e2736a', spring: '#a98fc7', cannon: '#7f91a6', cannonDark: '#5c6b7e', cup: '#dfb566',
-    wheel: ['#d2604f', '#e8b84c', '#5f9f80', '#7fb4cf'], wood: '#a08d78', marble: '#1683e6'
+    wheel: ['#d2604f', '#e8b84c', '#5f9f80', '#7fb4cf'], wood: '#a08d78'
   };
 
   function at(ctx, x, y, angle, fn) {
@@ -25,7 +25,7 @@
     for (var i = 0; i < C.LAUNCHES; i++) {
       var px = x + (i - (C.LAUNCHES - 1) / 2) * 15;
       ctx.beginPath(); ctx.arc(px, y, 5, 0, TAU);
-      ctx.fillStyle = i < left ? COLOR.marble : '#f9f4e6'; ctx.fill();
+      ctx.fillStyle = i < left ? MR.marbleColor : '#f9f4e6'; ctx.fill();
       ctx.strokeStyle = i < left ? ink.LINE : 'rgba(43,38,34,0.45)'; ctx.lineWidth = 1.6; ctx.stroke();
     }
   }
@@ -246,14 +246,26 @@
     if (art.front) art.front(ctx, p);
   };
 
+  // The marble's colour is the player's choice. Its lighter and darker glass is mixed from the one colour.
+  MR.marbleColors = ['#1683e6', '#d8402f', '#ee8a2a', '#f0c02e', '#3f9e4d', '#25a5a0', '#8350c4', '#e667a6', '#4a464c', '#e9e6dd'];
+  var glass = null;
+  function mix(c, to, k) { // k of the way from a colour to white (255) or black (0)
+    return [1, 3, 5].map(function (i) { return Math.round(parseInt(c.substr(i, 2), 16) * (1 - k) + to * k); }).join(',');
+  }
+  MR.setMarbleColor = function (c) {
+    MR.marbleColor = c;
+    glass = c === MR.marbleColors[0] ? ['#c9f1ff', '#4db8ff', '#0f76dd', '#0a4fae', 'rgba(160,240,255,0.75)', 'rgba(5,50,130,0.45)']
+      : ['rgb(' + mix(c, 255, 0.8) + ')', 'rgb(' + mix(c, 255, 0.32) + ')', c, 'rgb(' + mix(c, 0, 0.32) + ')', 'rgba(' + mix(c, 255, 0.65) + ',0.75)', 'rgba(' + mix(c, 0, 0.6) + ',0.45)'];
+  };
+  MR.setMarbleColor(MR.marbleColors[0]);
   MR.drawMarble = function (ctx, x, y, spin) {
     var R = C.MARBLE_R, g = ctx.createRadialGradient(x - 4, y - 5, 1, x, y, R);
-    g.addColorStop(0, '#c9f1ff'); g.addColorStop(0.3, '#4db8ff'); g.addColorStop(0.72, '#0f76dd'); g.addColorStop(1, '#0a4fae');
+    g.addColorStop(0, glass[0]); g.addColorStop(0.3, glass[1]); g.addColorStop(0.72, glass[2]); g.addColorStop(1, glass[3]);
     ctx.beginPath(); ctx.arc(x, y, R, 0, TAU); ctx.fillStyle = g; ctx.fill();
     ctx.save(); ctx.clip(); ctx.translate(x, y); ctx.rotate(spin);  // a swirl inside, so you can see it roll
-    ctx.strokeStyle = 'rgba(160,240,255,0.75)'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+    ctx.strokeStyle = glass[4]; ctx.lineWidth = 3; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.arc(5, 5, 8, 2.6, 4.9); ctx.stroke();
-    ctx.strokeStyle = 'rgba(5,50,130,0.45)'; ctx.beginPath(); ctx.arc(-5, -4, 8, 5.7, 8); ctx.stroke();
+    ctx.strokeStyle = glass[5]; ctx.beginPath(); ctx.arc(-5, -4, 8, 5.7, 8); ctx.stroke();
     ctx.restore();
     ctx.beginPath(); ctx.arc(x, y, R, 0, TAU); ctx.strokeStyle = ink.LINE; ctx.lineWidth = 2.6; ctx.stroke();
     ctx.beginPath(); ctx.ellipse(x - 4, y - 5.5, 3.6, 2.2, -0.6, 0, TAU); ctx.fillStyle = 'rgba(255,255,255,0.95)'; ctx.fill();

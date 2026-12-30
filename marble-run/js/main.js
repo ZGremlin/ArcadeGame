@@ -3,12 +3,11 @@
   'use strict';
   var MR = root.MR, C = MR.config;
   var $ = function (id) { return document.getElementById(id); };
-  document.documentElement.style.setProperty('--grain', 'url(' + MR.ink.grainMask() + ')');
-  document.documentElement.style.setProperty('--strokes', 'url(' + MR.ink.strokes() + ')');
   function number(n) { return Math.round(n).toLocaleString('en-US'); }
 
   var scene = new MR.Scene($('board')), sound = new MR.Sound(MR.storage.loadMute());
   MR.levels.forEach(function (l) { l.extra = MR.storage.loadExtra(l); });
+  MR.setMarbleColor(MR.storage.loadColor());
   var level = MR.storage.loadPlace(), camera = new MR.Camera(MR.pageOf(level));
   var action = MR.storage.loadAction(!camera.calm);   // follow the marble up close?
   function savedTower() { return MR.storage.loadTower(level) || MR.freshTower(level); }
@@ -16,7 +15,8 @@
   var best = MR.storage.loadBest(level), stars = 0, tests = MR.storage.loadTests();
   var coins = MR.storage.loadCoins(), pay = 0, shopOpen = false;   // pay: what the last run earned
   if (coins === null) MR.storage.saveCoins(coins = MR.shop.opening(MR.levels.reduce(function (n, l) { return n + (l.targets ? MR.storage.loadStars(l) : 0); }, 0)));
-  var recent = level.targets ? level : null, mapOpen = false;   // the level tab, and the page for picking one
+  var recent = MR.storage.loadGame(), mapOpen = false, homeOpen = false;   // recent: the level tab, and where Continue Game goes
+  if (recent) MR.storage.saveGame(recent);
   var mode = 'ready';             // 'ready' | 'running' | 'done'
   var practice = false;           // is this run a TEST?
   var run = null, clock = new MR.Clock(), flipWaiting = false, paths = [], replanNow = true, planFor = null, MOST_LINES = 3, cardWaiting = false;
@@ -96,7 +96,7 @@
     var busy = mode === 'running', i, dots = $('test').querySelectorAll('i');
     var ball = !!builder.start();
     $('drop').disabled = busy || !ball; $('test').disabled = busy || !ball || tests <= 0; $('stop').disabled = !busy; $('starter').disabled = busy;
-    ['go-free', 'go-map', 'go-level'].forEach(function (id) { $(id).disabled = busy; });
+    ['go-home', 'go-free', 'go-map', 'go-level'].forEach(function (id) { $(id).disabled = busy; });
     for (i = 0; i < dots.length; i++) dots[i].className = i < tests ? 'full' : '';
     $('test').title = tests > 0 ? 'Practice run without a score. ' + tests + ' left' : 'No tests left. DROP refills them';
     controls.refresh(); showSwing(); showLens();
@@ -163,8 +163,8 @@
   var game = {
     builder: builder, camera: camera, sound: sound,
     running: function () { return mode === 'running'; },
-    canBuild: function () { return mode !== 'running' && !mapOpen && !shopOpen && camera.settled(); },
-    canLook: function () { return mode !== 'running' && !mapOpen && !shopOpen; },
+    canBuild: function () { return mode !== 'running' && !homeOpen && !mapOpen && !shopOpen && camera.settled(); },
+    canLook: function () { return mode !== 'running' && !homeOpen && !mapOpen && !shopOpen; },
     action: function () { action = !action; MR.storage.saveAction(action); showLens(); },
     touched: function () { if (mode === 'done') clear(); },   // the player starts changing things again
     say: function (text) { message = text; messageUntil = performance.now() + (carrying() ? 1e9 : 2600); },
@@ -193,6 +193,7 @@
     $('mute').className = sound.muted ? 'icon off' : 'icon';
     $('mute').setAttribute('aria-pressed', String(sound.muted));
     $('mute').title = sound.muted ? 'Sound is off (M)' : 'Sound is on (M)';
+    menu.refresh();
   }
   function carrying() { return !!(controls && controls.view().ghost); }
 
@@ -235,14 +236,48 @@
   }
   function visit(l) {
     if (mode === 'running') return;
-    openMap(false); openShop(false);
-    if (l === level) return;
+    openMap(false); openShop(false); openHome(false);
+    if (l.targets) { recent = l; MR.storage.saveGame(l); }
+    if (l === level) { showLevels(); return; }
     controls.cancel(); MR.storage.saveTower(level, builder.tower);
-    level = l; if (l.targets) recent = l;
+    enter(l);
+  }
+  function enter(l) {
+    level = l;
     MR.storage.savePlace(level); best = MR.storage.loadBest(level);
     builder.open(savedTower(), level); openView();
     scene.startRun(); scene.towerChanged(); message = ''; replan(); showLevels(); clear();
   }
+
+  // ---- The start menu ----
+  function openHome(on) {
+    if (mode === 'running' || on === homeOpen) return;
+    if (on) { openMap(false); openShop(false); controls.cancel(); }
+    homeOpen = on; $('levels').inert = $('play').inert = $('bar').inert = on;
+    if (on) menu.open(); else menu.close();
+    controls.refresh();
+  }
+  function newGame() {
+    if (level.open) MR.storage.saveTower(level, builder.tower);
+    MR.storage.clearGame();
+    MR.levels.forEach(function (l) { l.extra = {}; });
+    MR.storage.saveCoins(coins = MR.shop.opening(0)); tests = C.TESTS;
+    recent = MR.levels[1]; MR.storage.saveGame(recent);
+    openHome(false); controls.cancel(); enter(recent);
+  }
+  var menu = new MR.Menu({
+    panel: $('home'), press: press,
+    saved: function () { return recent ? nameOf(recent) : null; },
+    progress: function () { return MR.levels.some(function (l) { return MR.storage.played(l); }); },
+    newGame: newGame, resume: function () { if (recent) visit(recent); }, sandbox: function () { visit(MR.levels[0]); },
+    muted: function () { return sound.muted; },
+    mute: function (off) { if (off !== sound.muted) game.mute(); if (!off) { sound.wake(); sound.place(); } },
+    color: function (c) {                       // everything with the marble in it is drawn again
+      MR.setMarbleColor(c); MR.storage.saveColor(c); scene.repaint(); painted = {};
+      var was = parts.tray.ball.button.firstChild; was.parentNode.replaceChild(MR.pieceIcon('ball', 80, 46), was);
+      was = parts.add.ball.button.firstChild; was.parentNode.replaceChild(MR.pieceIcon('ball', 80, 46), was);
+    }
+  });
 
   // ---- The shop ----
   var shop = new MR.ShopPage({
@@ -262,6 +297,7 @@
   function press(b, action) {
     b.addEventListener('click', function (e) { if (e.detail) b.blur(); sound.wake(); action(); });
   }
+  press($('go-home'), function () { openHome(true); });
   press($('go-free'), function () { visit(MR.levels[0]); });
   press($('go-level'), function () { if (recent) visit(recent); });
   press($('go-shop'), function () { openShop(true); });
@@ -317,7 +353,7 @@
     if (mapOpen && (e.key === 'ArrowRight' || e.key === 'PageDown')) showPage(pageNow + 1);
     if (mapOpen && (e.key === 'ArrowLeft' || e.key === 'PageUp')) showPage(pageNow - 1);
   });
-  root.addEventListener('keydown', function (e) { if (e.key === 'Escape') { if (shopOpen) openShop(false); else if (mapOpen) openMap(false); } });
+  root.addEventListener('keydown', function (e) { if (e.key === 'Escape') { if (homeOpen) menu.back(); else if (shopOpen) openShop(false); else if (mapOpen) openMap(false); } });
   $('result-next').addEventListener('click', function (e) {
     e.stopPropagation(); visit(MR.levels[MR.levels.indexOf(level) + 1]);
   });
@@ -327,20 +363,27 @@
     return { button: b, name: label.firstChild, count: count };
   }
   var rows = {};                    // the add menu's rows, one for each kind of piece
-  var parts = { canvas: $('board'), pieceMenu: $('piece-menu'), addMenu: $('add-menu'), tray: {}, add: {}, shape: [], kinds: $('kinds'), kind: {} };
+  var parts = { canvas: $('board'), pieceMenu: $('piece-menu'), addMenu: $('add-menu'), tray: {}, add: {}, shape: [], size: [], cup: [], kinds: $('kinds'), kind: {} };
   ['basics', 'ramps', 'launch', 'move'].forEach(function (k) {
     parts.kind[k] = $('kind-' + k); rows[k] = document.createElement('div'); $('add-menu').appendChild(rows[k]);
   });
-  ['drop', 'test', 'stop', 'swing', 'fire', 'gun-up', 'gun-down', 'shapes', 'starter', 'mute', 'undo', 'redo', 'move', 'turn', 'flip', 'length', 'remove', 'action', 'closer', 'further', 'whole'].forEach(function (id) { parts[id] = $(id); });
+  ['drop', 'test', 'stop', 'swing', 'fire', 'gun-up', 'gun-down', 'shapes', 'sizes', 'starter', 'mute', 'undo', 'redo', 'move', 'turn', 'flip', 'length', 'remove', 'action', 'closer', 'further', 'whole'].forEach(function (id) { parts[id] = $(id); });
   MR.funnelShapes.forEach(function (s, i) {   // the funnel's five shapes, as little pictures
     var b = document.createElement('button');
     b.type = 'button'; b.setAttribute('aria-label', ['Straight spout', 'Bent, to the right', 'Slanted, to the left', 'Slanted, to the right', 'Bent, to the left'][i]);
     b.appendChild(MR.pieceIcon('funnel', 50, 54, s)); $('shapes').appendChild(b); parts.shape.push({ button: b, to: s });
   });
+  [['Small', 1], ['Medium', 2], ['Large', 3]].forEach(function (s) {   // cup sizes: in the cup's own menu, and in the tray
+    var b = document.createElement('button'), t = document.createElement('button'), name = document.createElement('span');
+    b.type = t.type = 'button'; b.textContent = s[0]; name.textContent = s[0] + ' cup';
+    t.appendChild(MR.pieceIcon('cup', 80, 46, { size: s[1] })); t.appendChild(name);
+    $('sizes').appendChild(b); parts.size.push({ button: b, size: s[1] }); parts.cup.push({ button: t, size: s[1] });
+  });
   Object.keys(MR.pieceTypes).forEach(function (t) {
     parts.tray[t] = pieceButton(t, 80, 46); $('tray').appendChild(parts.tray[t].button);
     parts.add[t] = pieceButton(t, 80, 46); rows[MR.pieceTypes[t].group].appendChild(parts.add[t].button);
   });
+  parts.cup.forEach(function (s) { $('tray').insertBefore(s.button, parts.tray.cup.button); });
   var controls = new MR.Controls(game, parts);
   builder.onChange = function () {
     if (!builder.heldBack) MR.storage.saveTower(level, builder.tower);
@@ -413,8 +456,9 @@
 
   root.addEventListener('resize', fit);
   openView(); parkMarble(); replan(); showMute(); showLevels(); showMode(); showScore(); fit();
+  openHome(true);
   if (document.fonts && document.fonts.load) { // repaint once the lettering is ready
-    document.fonts.load('600 20px "Marble Hand"').then(function () { scene.repaint(); }, function () {});
+    document.fonts.load('20px "Marble Hand"').then(function () { scene.repaint(); }, function () {});
   }
   root.requestAnimationFrame(function (t) { last = t; frame(t); });
 })(window);

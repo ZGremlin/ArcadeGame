@@ -31,7 +31,7 @@
   };
   Scene.prototype.towerChanged = function () { this.dirty = true; };
   // Forget every picture, for when the lettering has loaded.
-  Scene.prototype.repaint = function () { ink.forget(); this.still = {}; this.dirty = true; };
+  Scene.prototype.repaint = function () { this.still = {}; this.dirty = true; };
 
   // Drawing a piece takes a while, so one that isn't moving is drawn once and reused. Its picture is
   // remade when the piece changes, and when the zoom calls for a sharper or smaller one.
@@ -406,12 +406,26 @@
     about(a, function () { MR.art.ball.front(x, a, { unnamed: true }); }); about(b, function () { MR.art.cup.front(x, b); });
   };
 
+  // The start menu's picture: a little marble run, with the marble on its way down it.
+  MR.titlePicture = function (canvas, tower) {
+    var x = canvas.getContext('2d'), k = canvas.width / 1280, run = new MR.Run(tower, MR.levels[0]), m = run.world.marble, path = [], at, look = { shots: 0, time: 0, hidePips: true, kick: 0, angle: 0, rate: 0, swing: 0 };
+    x.setTransform(k, 0, 0, k, 0, 0); ink.paper(x, 1280, 860);
+    while (!run.world.ending) { run.step(false); path.push([m.x, m.y]); }
+    tower.pieces.forEach(function (p) { if (MR.art[p.type].behind) MR.art[p.type].behind(x, p, look); });
+    tower.pieces.forEach(function (p) { if (MR.art[p.type].live) MR.art[p.type].live(x, p, look); });
+    at = path[Math.floor(path.length * 0.31)];
+    x.beginPath(); path.forEach(function (q) { x.lineTo(q[0], q[1]); }); x.strokeStyle = 'rgba(43,38,34,0.42)'; x.lineWidth = 2.4; x.setLineDash([9, 8]); x.lineJoin = 'round'; x.stroke(); x.setLineDash([]);
+    MR.drawMarble(x, at[0], at[1], 0.6);
+    tower.pieces.forEach(function (p) { if (MR.art[p.type].front) MR.art[p.type].front(x, p, { unnamed: true }); });
+  };
+
   // A small picture of a piece for a tray or menu button.
   MR.pieceIcon = function (type, w, h, as) {   // as: its settings, for the funnel's five shapes
     var c = sheet(), x = c.getContext('2d'), k = 2, p = MR.freshPiece(type, 0, 0);
     var fit = { ball: [0.9, 0, 6], cup: [0.36, 0, -45], ramp: [0.42, -60, -10], straight: [0.42, -80, 0], pinwheel: [0.6, 0, 0], spring: [0.8, 0, 16], cannon: [0.44, -10, 6], flipper: [0.62, -36, -10],
       curve: [0.33, -56, -66], jump: [0.33, -100, -66], loop: [0.22, 0, 74], seesaw: [0.33, 0, -10], bucket: [0.5, 0, -10], sling: [0.55, -4, -2], ferris: [0.22, 0, -12], glove: [0.5, 0, 14], fan: [0.5, 2, -6], funnel: [0.31, 0, -68], revolver: [0.6, -10, -6] }[type];
-    if (as) { Object.assign(p, as); fit = [0.24, p.spout === 'straight' ? 0 : p.flip ? 18 : -18, -80]; }
+    if (as) Object.assign(p, as);
+    if (as && as.spout) fit = [0.24, p.spout === 'straight' ? 0 : p.flip ? 18 : -18, -80];
     if (type === 'ramp') { p.w = 3; p.h = 1; }
     c.width = w * k; c.height = h * k; c.style.width = w + 'px'; c.style.height = h + 'px';
     x.setTransform(k * fit[0], 0, 0, k * fit[0], w * k / 2, h * k / 2); x.translate(fit[1], fit[2]);
