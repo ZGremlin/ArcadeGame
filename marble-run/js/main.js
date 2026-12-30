@@ -3,6 +3,8 @@
   'use strict';
   var MR = root.MR, C = MR.config;
   var $ = function (id) { return document.getElementById(id); };
+  document.documentElement.style.setProperty('--grain', 'url(' + MR.ink.grainMask() + ')');
+  document.documentElement.style.setProperty('--strokes', 'url(' + MR.ink.strokes() + ')');
   function number(n) { return Math.round(n).toLocaleString('en-US'); }
 
   var scene = new MR.Scene($('board')), sound = new MR.Sound(MR.storage.loadMute());
@@ -81,6 +83,7 @@
   function hint() {
     if (message && performance.now() < messageUntil) return message;
     if (mode === 'running') {
+      if (run.world.gun()) return 'Aim up or down, or point where to shoot. Then FIRE';
       return run.world.flippers.length ? 'Press FLIPPER or Space to swing it' : '';
     }
     if (mode === 'ready' && level.targets && !builder.tower.pieces.length) return 'Which pieces will get the marble into the cup? Drag them up from below';
@@ -98,9 +101,12 @@
     $('test').title = tests > 0 ? 'Practice run without a score. ' + tests + ' left' : 'No tests left. DROP refills them';
     controls.refresh(); showSwing(); showLens();
   }
-  function showSwing() { // the flipper button, for fingers: fades when every flipper is out of shots
-    var on = mode === 'running' && run.world.flippers.length > 0;
-    $('swing').hidden = !on; $('tray').hidden = on; if (on) $('kinds').hidden = true;
+  // During a run the flipper button or the revolver's buttons take the tray's place. They fade when there is nothing to press them for.
+  function showSwing() {
+    var running = mode === 'running', guns = running && run.world.bodies.some(function (b) { return b.piece && b.piece.type === 'revolver'; });
+    var holding = guns && run.world.held && run.world.held.piece.type === 'revolver', on = running && run.world.flippers.length > 0 && !holding, gun = guns && !on;
+    $('swing').hidden = !on; $('gun').hidden = !gun; $('tray').hidden = on || gun;
+    ['fire', 'gun-up', 'gun-down'].forEach(function (id) { $(id).disabled = !gun || !run.world.gun(); });
     $('swing').disabled = !on || !run.world.flippers.some(function (f) { return f.shots > 0; });
   }
   function hideCard() { cardWaiting = false; $('result').className = ''; }
@@ -125,6 +131,7 @@
   }
 
   // ---- Runs ----
+  var turning = 0;                            // 1 or -1 while the player holds a button to turn the revolver
   var record = false;
   function begin(asPractice) {
     if (mode === 'running' || !builder.start()) return;
@@ -132,6 +139,7 @@
     if (practice) { tests--; MR.storage.saveTests(tests); }
     run = new MR.Run(builder.tower, level); stars = 0; clock = new MR.Clock(); flipWaiting = false; record = false; pay = 0;
     parkMarble(); scene.startRun(); hideCard(); message = '';
+    turning = 0;
     camera.whole();                           // where the view goes if the action camera is off
     mode = 'running'; showMode(); showScore(); sound.start();
   }
@@ -167,6 +175,14 @@
       clear(); scene.clearEffects(); showRun(); game.say('Stopped. That run doesn\u2019t count.');
     },
     flip: function () { if (mode === 'running') flipWaiting = true; },
+    barTaken: function () {                   // the flipper's or the revolver's buttons are where the pieces usually are
+      return mode === 'running' && run.world.bodies.some(function (b) { return b.piece && (b.piece.type === 'flipper' || b.piece.type === 'revolver'); });
+    },
+    turn: function (way) { turning = way; },
+    aimAt: function (x, y) {                  // point a waiting revolver at a spot on the page; false if none is waiting
+      if (mode !== 'running' || !run.world.gun()) return false;
+      run.world.aimAt(x, y); return true;
+    },
     starter: function () {
       builder.replace(MR.freshTower(level));
       game.say(level.targets ? 'All your pieces are back in the tray. Undo puts them back on the page.' : 'The page is empty. Undo brings everything back.');
@@ -212,10 +228,10 @@
   function openMap(on) {
     if (mode === 'running' || on === mapOpen) return;
     openShop(false);
-    if (on) { controls.cancel(); paintCards(); }
+    if (on) { controls.cancel(); showPage(Math.floor((MR.levels.indexOf(recent || MR.levels[1]) - 1) / PER_PAGE)); }
     mapOpen = on; $('map').hidden = !on; $('play').inert = $('bar').inert = $('lens').inert = on; $('lens').style.visibility = on ? 'hidden' : '';
     showLevels(); controls.refresh();
-    if (on) (cards[level.id] || cards[MR.levels[1].id]).focus({ preventScroll: true });
+    if (on) cards[(recent || MR.levels[1]).id].focus({ preventScroll: true });
   }
   function visit(l) {
     if (mode === 'running') return;
@@ -258,16 +274,49 @@
     c.type = 'button'; name.textContent = nameOf(l); row.className = 'stars';
     c.appendChild(document.createElement('canvas')); c.appendChild(name); c.appendChild(row);
     press(c, function () { visit(l); });
-    $('map').appendChild(c);
+    $('cards').appendChild(c);
   });
-  var painted = false;
-  function paintCards() {
-    if (painted) return;
-    painted = true;
-    Object.keys(cards).forEach(function (id) {
-      var c = cards[id].firstChild; c.width = 424; c.height = 252; MR.levelPicture(c, MR.level(id));
+  // The level page shows twelve at a time: the buttons, a swipe, the mouse wheel or the arrow keys turn to the next ones.
+  var PER_PAGE = 12, pageNow = 0, painted = {}, PAGES = Math.ceil((MR.levels.length - 1) / PER_PAGE), swipe = null, turned = 0;
+  function showPage(n) {
+    pageNow = Math.max(0, Math.min(PAGES - 1, n));
+    var from = pageNow * PER_PAGE;
+    MR.levels.slice(1).forEach(function (l, i) {
+      var b = cards[l.id], here = i >= from && i < from + PER_PAGE, c = b.firstChild;
+      b.hidden = !here;
+      if (here && !painted[l.id]) { painted[l.id] = true; c.width = 552; c.height = 328; MR.levelPicture(c, l); }
     });
+    $('page-name').textContent = 'Levels ' + (from + 1) + ' to ' + Math.min(MR.levels.length - 1, from + PER_PAGE) + ' of ' + (MR.levels.length - 1);
+    $('page-back').disabled = pageNow === 0; $('page-next').disabled = pageNow === PAGES - 1;
   }
+  press($('page-back'), function () { showPage(pageNow - 1); });
+  press($('page-next'), function () { showPage(pageNow + 1); });
+  $('map').addEventListener('pointerdown', function (e) { swipe = e.isPrimary ? { x: e.clientX, y: e.clientY } : null; });
+  root.addEventListener('pointerup', function (e) {
+    var dx = swipe ? e.clientX - swipe.x : 0, far = 0.05 * $('stage').getBoundingClientRect().width;
+    if (swipe && Math.abs(dx) > far && Math.abs(dx) > Math.abs(e.clientY - swipe.y)) { turned = performance.now(); showPage(pageNow + (dx < 0 ? 1 : -1)); }
+    swipe = null;
+  });
+  $('map').addEventListener('click', function (e) { if (performance.now() - turned < 350) { e.stopPropagation(); e.preventDefault(); } }, true);   // a swipe is not a tap on a level
+  // Straight after a swipe, browsers swallow the next tap. So a finger works the buttons here itself, the moment it lifts.
+  var finger = null;
+  $('map').addEventListener('touchstart', function (e) { finger = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null; }, { passive: true });
+  $('map').addEventListener('touchend', function (e) {
+    var t = e.changedTouches[0], b = e.target.closest('button'), still = finger && Math.hypot(t.clientX - finger.x, t.clientY - finger.y) < 0.02 * $('stage').getBoundingClientRect().width;
+    if (e.cancelable) e.preventDefault();
+    finger = null;
+    if (still && b && !b.disabled) { turned = 0; b.click(); }
+  });
+  var wheelled = 0;
+  $('map').addEventListener('wheel', function (e) {
+    e.preventDefault();
+    var by = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY, now = performance.now();
+    if (Math.abs(by) > 8 && now - wheelled > 450) { wheelled = now; showPage(pageNow + (by > 0 ? 1 : -1)); }
+  }, { passive: false });
+  root.addEventListener('keydown', function (e) {
+    if (mapOpen && (e.key === 'ArrowRight' || e.key === 'PageDown')) showPage(pageNow + 1);
+    if (mapOpen && (e.key === 'ArrowLeft' || e.key === 'PageUp')) showPage(pageNow - 1);
+  });
   root.addEventListener('keydown', function (e) { if (e.key === 'Escape') { if (shopOpen) openShop(false); else if (mapOpen) openMap(false); } });
   $('result-next').addEventListener('click', function (e) {
     e.stopPropagation(); visit(MR.levels[MR.levels.indexOf(level) + 1]);
@@ -278,11 +327,16 @@
     return { button: b, name: label.firstChild, count: count };
   }
   var rows = {};                    // the add menu's rows, one for each kind of piece
-  var parts = { canvas: $('board'), pieceMenu: $('piece-menu'), addMenu: $('add-menu'), tray: {}, add: {}, kinds: $('kinds'), kind: {} };
+  var parts = { canvas: $('board'), pieceMenu: $('piece-menu'), addMenu: $('add-menu'), tray: {}, add: {}, shape: [], kinds: $('kinds'), kind: {} };
   ['basics', 'ramps', 'launch', 'move'].forEach(function (k) {
     parts.kind[k] = $('kind-' + k); rows[k] = document.createElement('div'); $('add-menu').appendChild(rows[k]);
   });
-  ['drop', 'test', 'stop', 'swing', 'starter', 'mute', 'undo', 'redo', 'move', 'turn', 'flip', 'length', 'remove', 'action', 'closer', 'further', 'whole'].forEach(function (id) { parts[id] = $(id); });
+  ['drop', 'test', 'stop', 'swing', 'fire', 'gun-up', 'gun-down', 'shapes', 'starter', 'mute', 'undo', 'redo', 'move', 'turn', 'flip', 'length', 'remove', 'action', 'closer', 'further', 'whole'].forEach(function (id) { parts[id] = $(id); });
+  MR.funnelShapes.forEach(function (s, i) {   // the funnel's five shapes, as little pictures
+    var b = document.createElement('button');
+    b.type = 'button'; b.setAttribute('aria-label', ['Straight spout', 'Bent, to the right', 'Slanted, to the left', 'Slanted, to the right', 'Bent, to the left'][i]);
+    b.appendChild(MR.pieceIcon('funnel', 50, 54, s)); $('shapes').appendChild(b); parts.shape.push({ button: b, to: s });
+  });
   Object.keys(MR.pieceTypes).forEach(function (t) {
     parts.tray[t] = pieceButton(t, 80, 46); $('tray').appendChild(parts.tray[t].button);
     parts.add[t] = pieceButton(t, 80, 46); rows[MR.pieceTypes[t].group].appendChild(parts.add[t].button);
@@ -302,6 +356,20 @@
     scene.resize(Math.max(0.5, Math.min(2.5, s * (root.devicePixelRatio || 1))));
   }
 
+  // While the player aims, the view holds the revolver and the cup, or the space in front of it if there is no cup.
+  var taking = false;
+  function showShot(p) {
+    var x = p.x * C.CELL, y = p.y * C.CELL, d = p.flip ? -1 : 1, cup = builder.cup(), to = cup ? { x: cup.x * C.CELL, y: cup.y * C.CELL + 100 } : { x: x + d * 900, y: y };
+    camera.show({ x0: Math.min(x - 160, to.x - 100), x1: Math.max(x + 160, to.x + 100), y0: Math.min(y - 260, to.y - 200), y1: Math.max(y + 140, to.y) });
+  }
+  // The revolver's yellow dot, and a few dots showing where the shot starts off.
+  function aimMarks(view, gun) {
+    var p = gun.piece, d = p.flip ? -1 : 1, deg = MR.gunAngle(gun.swing), a = deg * Math.PI / 180, from = MR.gunAt(p, gun.swing, 84, -6), out = MR.gunAt(p, gun.swing, 150, -6), i, t;
+    view.handles = [{ kind: 'gun', id: p.id, fromX: from.x, fromY: from.y, x: out.x, y: out.y, label: Math.round(deg) + '\u00b0' }];
+    view.shot = [];
+    for (i = 4; i < 18; i++) { t = i * 0.024; view.shot.push({ x: from.x + Math.cos(a) * C.GUN_SPEED * d * t, y: from.y - Math.sin(a) * C.GUN_SPEED * t + C.GRAVITY * t * t / 2 }); }
+  }
+
   // ---- Every frame ----
   var last = 0, lastHint = null, seen = '';
   function frame(now) {
@@ -310,7 +378,7 @@
       var n = clock.steps(seconds);
       for (var i = 0; i < n && !run.world.ending; i++) {
         before.x = run.world.marble.x; before.y = run.world.marble.y;
-        run.step(flipWaiting); flipWaiting = false;
+        run.world.turn = turning; run.step(flipWaiting); flipWaiting = false;
         var news = run.score.news.splice(0);
         if (practice) news = [];                 // no points in practice
         scene.watch(run, news);
@@ -323,7 +391,9 @@
       showScore(); showSwing();
       if (run.world.ending) finish();
     }
-    m = mode === 'running' && action ? run.world.marble : null;
+    var gun = mode === 'running' ? run.world.gun() : null;
+    if (!!gun !== taking) { taking = !!gun; if (gun) showShot(gun.piece); else if (mode === 'running') camera.whole(); }
+    m = mode === 'running' && action && !gun ? run.world.marble : null;   // back out to aim the revolver, so you can see the target
     camera.update(m && { x: marble.x, y: marble.y, vx: m.vx, vy: m.vy }, seconds);
     var now = [camera.x, camera.y, camera.zoom, camera.settled()].join();
     if (now !== seen) { seen = now; controls.viewMoved(); showLens(); }   // menus stay beside their piece
@@ -336,6 +406,7 @@
     var ball = builder.start();                 // nothing to draw before there is a ball, or while it is being carried
     view.noMarble = mode === 'ready' && (!ball || (level.open && ball.id === view.skip));
     view.paths = mode !== 'running' ? plan(view) : [];
+    if (gun) aimMarks(view, gun);
     scene.draw(view);
     root.requestAnimationFrame(frame);
   }
@@ -343,7 +414,7 @@
   root.addEventListener('resize', fit);
   openView(); parkMarble(); replan(); showMute(); showLevels(); showMode(); showScore(); fit();
   if (document.fonts && document.fonts.load) { // repaint once the lettering is ready
-    document.fonts.load('20px "Marble Hand"').then(function () { scene.repaint(); }, function () {});
+    document.fonts.load('600 20px "Marble Hand"').then(function () { scene.repaint(); }, function () {});
   }
   root.requestAnimationFrame(function (t) { last = t; frame(t); });
 })(window);

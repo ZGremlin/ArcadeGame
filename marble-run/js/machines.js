@@ -1,5 +1,5 @@
 // The later pieces: two shaped ramps, a loop, a see-saw, a bucket, a slingshot, a Ferris wheel,
-// a boxing glove and a fan. The first five are in pieces.js.
+// a boxing glove, a fan, a funnel and a revolver. The first five are in pieces.js.
 //
 // Besides bars, bounce and hit (see pieces.js), a piece here may have:
 //   group             which tray tab it lives under: 'ramps', 'launch' or 'move'
@@ -9,6 +9,7 @@
 //   move(world, body, dt)   its own movement, and pace(body): how fast its edge goes
 //   blow(world, body)       pushes the marble without touching it
 //   room(p)           extra space it needs around it
+//   press(world, body)      takes a press of Space or the red button while it holds the marble
 (function (root) {
   'use strict';
   var MR = root.MR, C = MR.config, G = C.CELL, T = MR.pieceTypes, bar = MR.bar;
@@ -364,6 +365,140 @@
       m.vx += d.x * push * C.DT; m.vy += d.y * push * C.DT;
       if (world.tick - b.lastGust > 60) world.emit('gust', b);
       b.lastGust = world.tick;
+    }
+  };
+
+  // ---- Funnel ----
+  // A wide mouth, a narrow neck and one of three spouts. The slanted and the bent spout go either way.
+  // MR.funnelWalls gives the two sides from the rim down to the spout, as offsets from (x,y);
+  // the drawing uses the same lines, so what you see is what the marble hits.
+  var MOUTH = 76, NECK = 20, NECK_AT = 92;
+  MR.funnelWalls = function (p) {
+    var left = [[-MOUTH, 0], [-MOUTH, 26]], right = [[MOUTH, 0], [MOUTH, 26]], d = p.flip ? -1 : 1, i, a, x, y, R = 26, path;
+    if (p.spout === 'straight') { left.push([-NECK, NECK_AT], [-NECK, 136]); right.push([NECK, NECK_AT], [NECK, 136]); }
+    if (p.spout === 'slant') { // parallel sides leading off at an angle, cut square at the end
+      left.push([-24, NECK_AT], [23.7, 161]); right.push([24, NECK_AT], [56.2, 138.6]);
+    }
+    if (p.spout === 'bend') {  // down, along a gentle slope, and down again
+      path = [[0, NECK_AT, 90], [0, NECK_AT + 6, 90]];
+      for (i = 1; i <= 5; i++) { a = 90 - 15 * i; path.push([R * (1 - MR.sin(MR.rad(a))), NECK_AT + 6 + R * MR.cos(MR.rad(a)), a]); }
+      x = path[6][0] + 41.5; y = path[6][1] + 11.1;
+      path.push([x, y, 15]);
+      for (i = 1; i <= 5; i++) { a = 15 + 15 * i; path.push([x + R * (MR.sin(MR.rad(a)) - MR.sin(MR.rad(15))), y + R * (MR.cos(MR.rad(15)) - MR.cos(MR.rad(a))), a]); }
+      path.push([path[12][0], path[12][1] + 16, 90]);
+      path.forEach(function (q) {
+        var s = MR.sin(MR.rad(q[2])) * NECK, c = MR.cos(MR.rad(q[2])) * NECK;
+        left.push([q[0] - s, q[1] + c]); right.push([q[0] + s, q[1] - c]);
+      });
+    }
+    function mirrored(list) { return list.map(function (q) { return [-q[0], q[1]]; }); }
+    return d < 0 && p.spout !== 'straight' ? { left: mirrored(right), right: mirrored(left) } : { left: left, right: right };
+  };
+  MR.funnelShapes = [{ spout: 'straight', flip: false }, { spout: 'bend', flip: false }, { spout: 'slant', flip: true }, { spout: 'slant', flip: false }, { spout: 'bend', flip: true }];
+  T.funnel = { // { x, y, spout, flip } : (x,y) is the middle of its mouth; the spout goes right, or left when flipped
+    label: 'Funnel', group: 'ramps', launches: 0, bounce: C.RAMP_BOUNCE, shapes: MR.funnelShapes,
+    hit: function (world, body, c) {
+      var m = world.marble;
+      if (Math.abs(c.nx) < 0.02 && Math.abs(m.vx) < 2) m.vx = m.x < body.piece.x * G ? 6 : -6;   // it never balances on the rim: it tips in
+      return glide(world, body, c);
+    },
+    fresh: { spout: 'straight', flip: false },
+    valid: function (p) { return yesNo(p) && ['straight', 'slant', 'bend'].indexOf(p.spout) >= 0; },
+    bars: function (p) {
+      var w = MR.funnelWalls(p), X = p.x * G, Y = p.y * G, out = [];
+      [w.left, w.right].forEach(function (side) {
+        for (var i = 1; i < side.length; i++) out.push(bar(X + side[i - 1][0], Y + side[i - 1][1], X + side[i][0], Y + side[i][1], 4));
+      });
+      return out;
+    },
+    room: function (p) {       // nothing may stand inside it, or block the end of the spout
+      var w = MR.funnelWalls(p), X = p.x * G, Y = p.y * G, out = [bar(X - 50, Y + 18, X + 50, Y + 18, 18), bar(X - 22, Y + 50, X + 22, Y + 50, 16)], i, n = w.left.length, q = [];
+      for (i = 2; i < n; i++) q.push([X + (w.left[i][0] + w.right[i][0]) / 2, Y + (w.left[i][1] + w.right[i][1]) / 2]);
+      for (i = 1; i < q.length; i++) out.push(bar(q[i - 1][0], q[i - 1][1], q[i][0], q[i][1], C.MARBLE_R));
+      return out;
+    },
+    holds: function (p, x, y) {   // clicking anywhere inside it counts, down to the end of the spout
+      var w = MR.funnelWalls(p), all = w.left.concat(w.right.slice().reverse()), inside = false, i, a, b;
+      x -= p.x * G; y -= p.y * G;
+      for (i = 0; i < all.length; i++) {
+        a = all[i]; b = all[(i + 1) % all.length];
+        if (a[1] > y !== b[1] > y && x < a[0] + (y - a[1]) / (b[1] - a[1]) * (b[0] - a[0])) inside = !inside;
+      }
+      return inside;
+    },
+    turns: function (p) {
+      var k = 0;
+      MR.funnelShapes.forEach(function (s, i) { if (s.spout === p.spout && (s.flip === p.flip || s.spout === 'straight')) k = i; });
+      return [1, 2, 3, 4].map(function (n) { return MR.funnelShapes[(k + n) % 5]; });
+    },
+    mirror: function (p) { return p.spout === 'straight' ? null : { flip: !p.flip }; }
+  };
+
+  // ---- Revolver ----
+  // It hangs with its barrel down and its cylinder swung out, open side up. A marble that touches it
+  // drops into the cylinder; the gun closes, swings up to point forward, and waits. The player turns it up
+  // or down (world.turn, or world.aimAt) and fires (a press). Its swing runs from 0, hanging, to 1, aimed highest.
+  var DOWN = -90, SPAN = C.GUN_HIGH - DOWN, MUZZLE = 67, LEAVES = MUZZLE + C.MARBLE_R + 2;
+  function swingFor(deg) { return (deg - DOWN) / SPAN; }
+  MR.gunSwing = swingFor;
+  MR.gunAngle = function (swing) { return DOWN + SPAN * swing; };      // degrees up from straight ahead
+  MR.gunOpen = function (swing) { return 1 - smooth(swing / 0.12); };  // 1: the cylinder is out, 0: closed
+  function gunAt(p, swing, lx, ly) { // lx runs along the barrel, ly towards the grip
+    var a = MR.rad(MR.gunAngle(swing)), c = MR.cos(a), s = MR.sin(a);
+    return { x: p.x * G + dir(p) * (lx * c + ly * s), y: p.y * G - lx * s + ly * c };
+  }
+  MR.gunAt = gunAt;
+  T.revolver = { // { x, y, flip } : (x,y) is the middle of the cylinder; shoots right, or left when flipped
+    label: 'Revolver', group: 'launch', launches: C.LAUNCHES, bounce: 0.25, sweep: [0.06, 0.12, 0.25, 0.4, 0.55, 0.7, 0.85, 1],
+    fresh: { flip: false }, valid: yesNo,
+    bars: function (p, swing) {
+      swing = swing || 0;
+      var out = 26 * MR.gunOpen(swing);
+      function part(ax, ay, bx, by, r, name) { var a = gunAt(p, swing, ax, ay), b = gunAt(p, swing, bx, by); return bar(a.x, a.y, b.x, b.y, r, name); }
+      return [part(-5, 0, 5, 0, 15, 'drum'), part(22, out - 6, MUZZLE - 7, out - 6, 7, 'barrel'), part(-22, out - 6, -22, out + 8, 6), part(-26, out + 14, -38, out + 40, 9, 'grip')];
+    },
+    room: function (p) {       // a clear way out, wherever it is pointing
+      var out = [], a, q;
+      for (a = DOWN; a <= C.GUN_HIGH; a += 11) { q = gunAt(p, swingFor(a), LEAVES + 2, -6); out.push(bar(p.x * G, p.y * G, q.x, q.y, C.MARBLE_R + 1)); }
+      return out;
+    },
+    hit: function (world, b) {
+      if (b.shots <= 0) return false;
+      b.ready = b.fired = false; b.from = b.swing; b.want = C.GUN_START; b.swingMode = 'loading';
+      world.hold(b);
+      return true;
+    },
+    press: function (world, b) { if (b.ready) b.fired = true; return b.ready; },
+    carry: function (world, b, n) {
+      var m = world.marble, p = b.piece, X = p.x * G, Y = p.y * G, k;
+      if (n <= 90) {                                 // over the open cylinder, then down into it
+        b.swing = b.from * (1 - smooth(n / 34));
+        var y = Y - 34 + 34 * smooth((n - 40) / 36), ease = n < 40 ? 0.16 : 0.5;
+        m.x += (X - m.x) * ease; m.y += (y - m.y) * ease;
+        if (n === 78) world.emit('load', b);
+      } else if (!b.ready) {                         // close up and swing round to the front
+        k = (n - 90) / 96; b.swing = swingFor(C.GUN_START) * smooth(k);
+        m.x = X; m.y = Y;
+        if (k >= 1) { b.ready = true; world.emit('cock', b); }
+      } else {                                       // the player's turn: the clock stops until the shot
+        world.waited++;
+        b.want = Math.max(C.GUN_LOW, Math.min(C.GUN_HIGH, b.want + world.turn * C.GUN_TURN * C.DT));
+        k = swingFor(b.want) - b.swing; var most = C.GUN_SWING / SPAN * C.DT;
+        b.swing += Math.max(-most, Math.min(most, k));
+      }
+      b.bars = b.type.bars(p, b.swing);
+      if (!b.fired) return;
+      var from = gunAt(p, b.swing, LEAVES, -6), a = MR.rad(MR.gunAngle(b.swing));
+      m.x = from.x; m.y = from.y; m.vx = MR.cos(a) * C.GUN_SPEED * dir(p); m.vy = -MR.sin(a) * C.GUN_SPEED;
+      b.ready = b.fired = false; b.shots--; b.swingMode = b.shots > 0 ? 'back' : 'spent'; b.wait = 0.8;
+      world.held = null; world.emit('launch', b, C.GUN_SPEED);
+    },
+    move: function (world, b, dt) { // with a shot left it swings back down, ready for another marble
+      if (b.swingMode !== 'back') return;
+      if (b.wait > 0) { b.wait -= dt; return; }
+      b.swing = Math.max(0, b.swing - dt * 0.9);
+      if (b.swing === 0) b.swingMode = 'rest';
+      b.bars = b.type.bars(b.piece, b.swing);
     }
   };
 

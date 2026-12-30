@@ -15,7 +15,7 @@
     // The sandbox: an empty page. The player places the ball and the cup too, and has as many other pieces as they like.
     { id: 'free', name: 'Sandbox', open: true, size: 3,
       supply: { ball: 1, cup: 1, ramp: MANY, straight: MANY, curve: MANY, jump: MANY, loop: MANY, pinwheel: MANY, spring: MANY, cannon: MANY, flipper: MANY,
-        sling: MANY, glove: MANY, seesaw: MANY, bucket: MANY, ferris: MANY, fan: MANY } },
+        sling: MANY, glove: MANY, seesaw: MANY, bucket: MANY, ferris: MANY, fan: MANY, funnel: MANY, revolver: MANY } },
 
     // 1 to 5: an ordinary page, a wide cup, one or two pieces to find
     { id: 'm-steps', name: 'Down the steps', start: { x: 3, y: 1 }, cup: { x: 22, y: 14, shape: 'funnel', size: 3 },

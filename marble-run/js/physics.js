@@ -17,6 +17,8 @@
     this.held = null;         // the piece holding the marble, if any
     this.heldTicks = 0;
     this.holdTicks = 0;
+    this.turn = 0;            // the player turning the revolver: 1 up, -1 down
+    this.waited = 0;          // steps spent waiting for the player to fire it
     this.marble = { x: start.x * C.CELL, y: start.y * C.CELL, vx: 0, vy: 0, spin: 0 };
     this.touching = null;     // last surface touched this tick, for rolling
     this.track = null; this.trackTick = -1000;   // the last piece of track it was on, and when
@@ -164,6 +166,17 @@
     }, this);
   };
 
+  // The revolver that is waiting for the player to aim and fire, if any.
+  World.prototype.gun = function () { return this.held && this.held.ready ? this.held : null; };
+  // Point it at a spot on the page.
+  World.prototype.aimAt = function (x, y) {
+    var b = this.gun(), p = b && b.piece;
+    if (!b) return;
+    var deg = Math.atan2(p.y * C.CELL - y, (x - p.x * C.CELL) * (p.flip ? -1 : 1)) * 180 / Math.PI;
+    if (deg < -100) deg = 180;             // up and behind it
+    b.want = Math.max(C.GUN_LOW, Math.min(C.GUN_HIGH, Math.round(deg)));
+  };
+
   World.prototype.fire = function (body) {
     var d = MR.aimOf(body.piece), m = this.marble, from = body.type.muzzle && body.type.muzzle(body.piece);
     m.x = from ? from.x : body.piece.x * C.CELL; m.y = from ? from.y : body.piece.y * C.CELL;
@@ -179,7 +192,7 @@
     if (this.ending) return;
     var m = this.marble, i, j, k;
     this.tick++;
-    if (pressed) this.pressFlippers();
+    if (pressed && !(this.held && this.held.type.press && this.held.type.press(this, this.held))) this.pressFlippers();
     for (i = 0; i < this.flippers.length; i++) {
       var f = this.flippers[i];
       if (f.swingMode === 'hold' && --f.holdTicks <= 0) f.swingMode = 'down';
@@ -262,7 +275,7 @@
         this.stillX = m.x; this.stillY = m.y; this.stillTicks = 0;
       } else if (++this.stillTicks * C.DT >= C.STILL_TIME) this.ending = 'stopped';
     }
-    if (!this.ending && this.tick * C.DT >= this.page.time) this.ending = 'time';
+    if (!this.ending && (this.tick - this.waited) * C.DT >= this.page.time) this.ending = 'time';
     if (this.ending) this.emit('end', null);
   };
 

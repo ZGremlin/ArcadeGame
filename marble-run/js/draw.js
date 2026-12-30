@@ -31,7 +31,7 @@
   };
   Scene.prototype.towerChanged = function () { this.dirty = true; };
   // Forget every picture, for when the lettering has loaded.
-  Scene.prototype.repaint = function () { this.still = {}; this.dirty = true; };
+  Scene.prototype.repaint = function () { ink.forget(); this.still = {}; this.dirty = true; };
 
   // Drawing a piece takes a while, so one that isn't moving is drawn once and reused. Its picture is
   // remade when the piece changes, and when the zoom calls for a sharper or smaller one.
@@ -111,7 +111,7 @@
   // Called after every movement step so nothing is missed on a slow screen.
   Scene.prototype.watch = function (run, news) {
     var self = this, m = run.world.marble;
-    var hidden = run.world.held && run.world.held.piece.type === 'cannon';   // out of sight in the barrel
+    var type = run.world.held && run.world.held.piece.type, hidden = type === 'cannon' || type === 'revolver';   // out of sight inside it
     if (run.world.tick % 4 === 0 && (!run.world.held || run.world.held.piece.type === 'loop')) {
       this.trail.push({ x: m.x, y: m.y, v: Math.hypot(m.vx, m.vy) });
       if (this.trail.length > 22) this.trail.shift();
@@ -125,8 +125,9 @@
       if (e.kind === 'knock') self.piece(e.piece.id).rate = (e.piece.flip ? -1 : 1) * 24;
       if (e.kind === 'launch') self.piece(e.piece.id).kick = 1;
       if (e.kind === 'launch' && e.piece.type === 'cannon') self.smoke(e.piece);
+      if (e.kind === 'launch' && e.piece.type === 'revolver') self.gunSmoke(e, m);
       if (e.kind === 'launch' || e.kind === 'knock' || (e.kind === 'bump' && e.strength > 220)) {
-        self.sparks.push({ x: e.x, y: e.y, age: 0, life: 0.28, look: e.kind === 'launch' && e.piece.type !== 'cannon' ? 'big' : 'small' });
+        self.sparks.push({ x: e.x, y: e.y, age: 0, life: 0.28, look: e.kind === 'launch' && e.piece.type !== 'cannon' && e.piece.type !== 'revolver' ? 'big' : 'small' });
       }
       if (e.kind === 'end' && run.world.ending === 'cup') {
         self.sparks.push({ x: run.world.cup.x * G, y: run.world.cup.y * G - 6, age: 0, life: 1.1, look: 'party' });
@@ -140,6 +141,16 @@
       this.sparks.push({ look: 'smoke', x: p.x * G + d.x * 70, y: p.y * G + d.y * 70, age: -i * 0.03, life: 0.65,
         vx: d.x * (90 - i * 12) + (i - 2) * 16 * -d.y, vy: d.y * (90 - i * 12) + (i - 2) * 16 * d.x, size: 8 + (i * 3) % 7 });
     }
+  };
+
+  // A flash, a small puff, and then two curls of smoke that drift up from the barrel.
+  Scene.prototype.gunSmoke = function (e, m) {
+    var v = Math.hypot(m.vx, m.vy), dx = m.vx / v, dy = m.vy / v, x = e.x - dx * 12, y = e.y - dy * 12, i;
+    this.sparks.push({ look: 'flash', x: x, y: y, age: 0, life: 0.12, turn: Math.atan2(dy, dx) });
+    for (i = 0; i < 4; i++) {
+      this.sparks.push({ look: 'smoke', x: x, y: y, age: -i * 0.03, life: 0.6, vx: dx * (70 - i * 14) - dy * (i - 1.5) * 16, vy: dy * (70 - i * 14) + dx * (i - 1.5) * 16, size: 6 + (i * 3) % 5 });
+    }
+    for (i = 0; i < 2; i++) this.sparks.push({ look: 'curl', x: x + i * 7 * dx, y: y - 4, age: -0.18 - i * 0.22, life: 1.5, side: i ? -1 : 1 });
   };
 
   // view: { tower, level, run, marble, noMarble, mode, camera, path, handles, ghost, skip, selected, spot, seconds }
@@ -181,14 +192,14 @@
       if (!art[layer] || p.id === skip || !inSight(p, sight)) return;
       var loaded = !!(run && b && run.world.held === b), look = { angle: v.angle, rate: v.rate, kick: v.kick, time: self.time,
         shots: b ? b.shots : MR.pieceTypes[p.type].launches, swing: b ? b.swing : 0, loaded: loaded, marble: view.marble,
-        reach: b && b.reach, seat: b && b.seat, leaving: b && b.leaving, tick: run ? run.world.tick : 0 };
+        ready: b && b.ready, reach: b && b.reach, seat: b && b.seat, leaving: b && b.leaving, tick: run ? run.world.tick : 0 };
       var turning = p.type === 'ferris' ? look.tick : p.type === 'fan' && running;
       if (!running && p.type === 'fan') look.time = 0;
       if (turning || loaded || look.swing || look.kick || look.rate) art[layer](ctx, p, look);
       else self.stamp(ctx, p, layer, look);
     }
     view.tower.pieces.forEach(function (p) { if (MR.art[p.type].air && p.id !== skip && inSight(p, sight)) MR.art[p.type].air(ctx, p, running ? self.time : 0); });
-    var held = run && run.world.held && run.world.held.piece.type === 'cannon';
+    var held = run && run.world.held && (run.world.held.piece.type === 'cannon' || (run.world.held.piece.type === 'revolver' && run.world.held.swing > 0.04 && run.world.heldTicks > 60));
     var inBarrel = run && run.world.bodies.some(function (b) { return b.ignore && b.piece.type === 'cannon'; });
     // While it leaves the barrel the marble is drawn first, so the cannon covers it.
     if (inBarrel) MR.drawMarble(ctx, view.marble.x, view.marble.y, view.marble.roll);
@@ -197,6 +208,7 @@
     view.tower.pieces.forEach(function (p) { drawLayer(p, 'over'); });
     if (kept) { plain(ctx); ctx.drawImage(this.front, 0, 0); aim(ctx); } else this.drawStill(ctx, 'front', sight, pieces, skip);
 
+    if (view.shot) this.drawShot(view.shot);
     if (view.selected) this.drawFrame(view.selected, 'rgba(22,131,230,0.85)');
     if (view.ghost) this.drawGhost(view.ghost);
     (view.handles || []).forEach(function (h) { self.drawHandle(h); });
@@ -256,6 +268,7 @@
     });
     if (MR.pieceTypes[p.type].track) { b.y0 -= 12; b.y1 += 14; }
     if (p.type === 'bucket') b.y1 += 26;
+    if (p.type === 'revolver') b.x1 = Math.max(b.x1, p.x * G + 26), b.x0 = Math.min(b.x0, p.x * G - 26);
     if (p.type === 'ball') { b.y0 -= 12; b.x0 -= 9; b.x1 += 9; }   // the chute around it
     if (MR.pieceTypes[p.type].launches) b.y1 += 22;   // the shot counter underneath
     return b;
@@ -286,6 +299,11 @@
     var e = pts[pts.length - 1];
     ctx.strokeStyle = 'rgba(22,131,230,0.8)'; ctx.lineWidth = 2; ctx.setLineDash([4, 4]);
     ctx.beginPath(); ctx.arc(e.x, e.y, C.MARBLE_R, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+  };
+
+  Scene.prototype.drawShot = function (pts) {   // the first part of where the revolver would shoot, fading out
+    var ctx = this.ctx, r = 2.5 * Math.max(1, 0.8 / this.zoom);
+    pts.forEach(function (p, i) { ctx.fillStyle = 'rgba(43,38,34,' + (0.65 * (1 - i / pts.length)).toFixed(2) + ')'; ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, TAU); ctx.fill(); });
   };
 
   Scene.prototype.drawHandle = function (a) {   // the yellow dots
@@ -331,6 +349,14 @@
         var far = (1 - Math.exp(-p.age * 5)) / 5 * 3, r = p.size * (0.7 + k * 1.3);
         ctx.beginPath(); ctx.arc(p.x + p.vx * far, p.y + p.vy * far - k * 14, r, 0, TAU);
         ctx.fillStyle = '#ece4d6'; ctx.fill(); ctx.strokeStyle = ink.LINE; ctx.lineWidth = 1.8; ctx.stroke();
+      } else if (p.look === 'flash') {
+        ctx.translate(p.x, p.y); ctx.rotate(p.turn);
+        ink.shape(ctx, [[0, -6], [16, -14], [18, -6], [38, -7], [26, 0], [38, 8], [18, 6], [15, 14], [0, 6]], '#f3bd45', { seed: 3, w: 2, pools: 0 });
+      } else if (p.look === 'curl') {
+        var rise = 86 * (1 - Math.pow(1 - k, 2)), n0 = 44; ctx.globalAlpha = Math.min(1, k * 6) * (1 - k) * 0.8;
+        ctx.beginPath();
+        for (i = 0; i <= n0; i++) { a = i / n0; ctx.lineTo(p.x + p.side * (Math.sin(a * 17 + p.age * 2) * (3 + a * 11) + a * 10), p.y - rise * a - Math.cos(a * 17 + p.age * 2) * (2 + a * 6)); }
+        ctx.strokeStyle = '#6f6a64'; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.stroke();
       } else if (p.look === 'party') {        // paper scraps thrown up and falling back
         for (i = 0; i < 30; i++) {
           a = Math.PI * (1.12 + 0.76 * ((i * 7) % 30) / 29); var v = 260 + (i * 53) % 190, t = p.age;
@@ -381,10 +407,11 @@
   };
 
   // A small picture of a piece for a tray or menu button.
-  MR.pieceIcon = function (type, w, h) {
+  MR.pieceIcon = function (type, w, h, as) {   // as: its settings, for the funnel's five shapes
     var c = sheet(), x = c.getContext('2d'), k = 2, p = MR.freshPiece(type, 0, 0);
     var fit = { ball: [0.9, 0, 6], cup: [0.36, 0, -45], ramp: [0.42, -60, -10], straight: [0.42, -80, 0], pinwheel: [0.6, 0, 0], spring: [0.8, 0, 16], cannon: [0.44, -10, 6], flipper: [0.62, -36, -10],
-      curve: [0.33, -56, -66], jump: [0.33, -100, -66], loop: [0.22, 0, 74], seesaw: [0.33, 0, -10], bucket: [0.5, 0, -10], sling: [0.55, -4, -2], ferris: [0.22, 0, -12], glove: [0.5, 0, 14], fan: [0.5, 2, -6] }[type];
+      curve: [0.33, -56, -66], jump: [0.33, -100, -66], loop: [0.22, 0, 74], seesaw: [0.33, 0, -10], bucket: [0.5, 0, -10], sling: [0.55, -4, -2], ferris: [0.22, 0, -12], glove: [0.5, 0, 14], fan: [0.5, 2, -6], funnel: [0.31, 0, -68], revolver: [0.6, -10, -6] }[type];
+    if (as) { Object.assign(p, as); fit = [0.24, p.spout === 'straight' ? 0 : p.flip ? 18 : -18, -80]; }
     if (type === 'ramp') { p.w = 3; p.h = 1; }
     c.width = w * k; c.height = h * k; c.style.width = w + 'px'; c.style.height = h + 'px';
     x.setTransform(k * fit[0], 0, 0, k * fit[0], w * k / 2, h * k / 2); x.translate(fit[1], fit[2]);
@@ -395,7 +422,8 @@
     if (type === 'ramp') x.translate(0, -6);
     if (MR.pieceTypes[type].track) { art.behind(x, p); art.front(x, p); return c; }
     if (type === 'bucket' || type === 'ferris' || type === 'fan') art.behind(x, p);
-    var look = { shots: C.LAUNCHES, time: 0, hidePips: true, kick: 0 };
+    if (type === 'funnel') { art.behind(x, p); art.front(x, p); return c; }
+    var look = { shots: C.LAUNCHES, time: 0, hidePips: true, kick: 0, swing: type === 'revolver' ? MR.gunSwing(0) : 0 };
     if (art.over) { art.live(x, p, look); art.over(x, p, look); }
     else art.live(x, p, { shots: C.LAUNCHES, time: 0, hidePips: true });
     return c;

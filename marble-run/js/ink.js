@@ -1,4 +1,4 @@
-// The hand-drawn look: wobbly ink lines, watercolour fills and paper.
+// The hand-drawn look: pencil outlines, colour shaded in with pencil strokes, pencil lettering and paper.
 // The wobble is only for looks and never touches marble movement.
 (function (root) {
   'use strict';
@@ -35,6 +35,42 @@
     return out;
   }
 
+  // Slanting coloured-pencil strokes over a box: some darker than the colour underneath, some lighter.
+  function shade(ctx, x0, y0, x1, y1, rnd) {
+    var h = y1 - y0, lean = h * 0.7, gap = 3.4, tone, x;
+    ctx.lineCap = 'round';
+    for (tone = 0; tone < 2; tone++) {
+      ctx.beginPath();
+      for (x = x0 - lean + rnd() * gap; x < x1; x += gap * (0.6 + rnd() * 0.9)) {
+        var a = rnd() * 0.25, b = 0.75 + rnd() * 0.3;
+        ctx.moveTo(x + lean * (1 - a), y0 + h * a); ctx.lineTo(x + lean * (1 - b) + (rnd() - 0.5) * 2, y0 + h * b);
+      }
+      ctx.strokeStyle = tone ? 'rgba(255,252,240,0.3)' : 'rgba(62,38,24,0.17)'; ctx.lineWidth = tone ? 1.1 : 1.3; ctx.stroke();
+    }
+  }
+
+  // Lettering in pencil: the words, then specks rubbed out so the paper shows through. Each piece of
+  // lettering is made once on a sheet of its own and reused.
+  var words = {}, kept = 0, FONT = 'px "Marble Hand", "Segoe Print", "Bradley Hand", "Chalkboard SE", "Comic Sans MS", cursive';
+  function written(str, size, color, halo, k) {
+    var name = [str, size.toFixed(1), color, halo, k].join('|'), w = words[name];
+    if (w) return w;
+    if (kept > 90) { words = {}; kept = 0; }
+    var c = document.createElement('canvas'), x = c.getContext('2d'), font = '600 ' + size + FONT, pad = size * 0.4;
+    x.font = font;
+    var wide = x.measureText(str).width;
+    c.width = Math.ceil((wide + pad * 2) * k); c.height = Math.ceil(size * 1.9 * k);
+    x.setTransform(k, 0, 0, k, 0, 0); x.font = font; x.textBaseline = 'middle'; x.lineJoin = 'round';
+    x.fillStyle = color; x.fillText(str, pad, size * 0.95);
+    x.globalAlpha = 0.45; x.fillText(str, pad + size * 0.022, size * 0.95 - size * 0.014); x.globalAlpha = 1;
+    x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'destination-out'; x.fillStyle = x.createPattern(ink.grain(), 'repeat'); x.fillRect(0, 0, c.width, c.height);
+    if (halo) { // the paper kept clear round the words
+      x.setTransform(k, 0, 0, k, 0, 0); x.globalCompositeOperation = 'destination-over'; x.strokeStyle = halo; x.lineWidth = size * 0.28; x.strokeText(str, pad, size * 0.95);
+    }
+    kept++;
+    return (words[name] = { sheet: c, w: c.width / k, h: c.height / k, pad: pad });
+  }
+
   // The same path with its points a steady distance apart. Sharp turns are kept.
   function even(path, gap) {
     var out = [], i, k;
@@ -53,17 +89,18 @@
   }
 
   var ink = MR.ink = {
-    LINE: '#2b2622',
+    LINE: '#302c29',
     noise: noise,
 
-    // A bold outline: one confident stroke and a thinner second pass.
+    // An outline in pencil: the same line gone over three times, never in quite the same place.
     line: function (ctx, pts, o) {
       o = o || {};
-      var rnd = noise(o.seed || 7), w = o.w || 2.6;
+      var rnd = noise(o.seed || 7), w = o.w || 2.6, clear = ctx.globalAlpha;
       ctx.save();
       ctx.strokeStyle = o.color || ink.LINE; ctx.lineJoin = ctx.lineCap = 'round';
-      trace(ctx, wobble(pts, o.closed, 1.1, rnd), o.closed); ctx.lineWidth = w; ctx.stroke();
-      trace(ctx, wobble(pts, o.closed, 2, rnd), o.closed); ctx.lineWidth = w * 0.35; ctx.stroke();
+      [[1.1, 0.62, 0.82], [2, 0.4, 0.6], [2.9, 0.26, 0.5]].forEach(function (k) {
+        trace(ctx, wobble(pts, o.closed, k[0], rnd), o.closed); ctx.lineWidth = w * k[1]; ctx.globalAlpha = clear * k[2]; ctx.stroke();
+      });
       ctx.restore();
     },
 
@@ -104,7 +141,7 @@
       ctx.restore();
     },
 
-    // Watercolour: a flat wash, uneven pools of colour and a darker wet edge.
+    // Colour: a flat wash with uneven pools, shaded over in slanting pencil strokes, and a darker edge.
     wash: function (ctx, pts, color, o) {
       o = o || {};
       var rnd = noise(o.seed || 3), x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
@@ -124,6 +161,7 @@
         g.addColorStop(1, 'rgba(' + tone + ',0)');
         ctx.fillStyle = g; ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
       }
+      if (n) shade(ctx, x0, y0, x1, y1, rnd);
       trace(ctx, pts, true);
       ctx.strokeStyle = 'rgba(60,30,15,0.16)'; ctx.lineWidth = 6; ctx.stroke();
       ctx.restore();
@@ -160,12 +198,39 @@
 
     text: function (ctx, str, x, y, size, color, o) {
       o = o || {};
-      ctx.save();
-      ctx.font = size + 'px "Marble Hand", "Segoe Print", "Bradley Hand", "Chalkboard SE", "Comic Sans MS", cursive';
-      ctx.textAlign = o.align || 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
-      if (o.halo) { ctx.strokeStyle = o.halo; ctx.lineWidth = size * 0.28; ctx.strokeText(str, x, y); }
-      ctx.fillStyle = color || ink.LINE; ctx.fillText(str, x, y);
-      ctx.restore();
+      var m = ctx.getTransform(), k = Math.max(1, Math.min(4, Math.ceil(Math.hypot(m.a, m.b) * 2) / 2)), t = written(str, size, color || ink.LINE, o.halo || '', k);
+      ctx.drawImage(t.sheet, o.align === 'left' ? x - t.pad : o.align === 'right' ? x - t.w + t.pad : x - t.w / 2, y - t.h / 2, t.w, t.h);
+    },
+    forget: function () { words = {}; kept = 0; },   // when the lettering has loaded
+
+    // Pencil grain: a tile of specks, strongest where the paper's tooth would miss the lead.
+    grain: function () {
+      if (ink.speckles) return ink.speckles;
+      var c = document.createElement('canvas'), n = c.width = c.height = 192, x = c.getContext('2d'), rnd = noise(77), i;
+      for (i = 0; i < 5200; i++) {
+        x.fillStyle = 'rgba(0,0,0,' + (0.18 + rnd() * 0.62).toFixed(2) + ')';
+        var r = 0.5 + rnd() * 1.1, px = rnd() * n, py = rnd() * n;
+        x.fillRect(px, py, r * 1.5, r); if (px > n - 3) x.fillRect(px - n, py, r * 1.5, r);
+      }
+      return (ink.speckles = c);
+    },
+    // The same grain the other way round, for lettering on the page itself: solid, with specks missing.
+    grainMask: function () {
+      var c = document.createElement('canvas'), g = ink.grain(), x = c.getContext('2d');
+      c.width = c.height = g.width; x.fillStyle = '#000'; x.fillRect(0, 0, c.width, c.height);
+      x.globalCompositeOperation = 'destination-out'; x.drawImage(g, 0, 0);
+      return c.toDataURL();
+    },
+    // See-through slanting strokes that shade a button like a coloured pencil. The tile repeats without a seam.
+    strokes: function () {
+      var c = document.createElement('canvas'), n = c.width = c.height = 240, x = c.getContext('2d'), rnd = noise(41), i, k;
+      x.lineCap = 'round';
+      for (i = 0; i < 150; i++) {
+        var px = rnd() * n, py = rnd() * n, len = 30 + rnd() * 70;
+        x.strokeStyle = i % 2 ? 'rgba(255,255,250,' + (0.12 + rnd() * 0.16) + ')' : 'rgba(50,34,20,' + (0.05 + rnd() * 0.09) + ')'; x.lineWidth = 1 + rnd() * 1.6;
+        for (k = 0; k < 9; k++) { var ox = (k % 3 - 1) * n, oy = (Math.floor(k / 3) - 1) * n; x.beginPath(); x.moveTo(px + ox, py + oy); x.lineTo(px + ox + len * 0.6, py + oy - len); x.stroke(); }
+      }
+      return c.toDataURL();
     },
 
     // A tile of paper. Its blotches carry on over the edges, so tiles meet without a seam.

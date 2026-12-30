@@ -5,7 +5,8 @@
   'use strict';
   var MR = root.MR, C = MR.config, G = C.CELL, ink = MR.ink, art = MR.art, COLOR = MR.colors, TAU = Math.PI * 2;
   var at = MR.drawAt, ground = MR.drawGround, shots = MR.drawShots;
-  Object.assign(COLOR, { plank: '#d9a066', fork: '#b88a5c', bucket: '#93b8a8', bucketIn: '#6f9486', rim: '#e8b84c', glove: '#d2604f', box: '#7fa7a3', fan: '#9fc0c4' });
+  Object.assign(COLOR, { plank: '#d9a066', fork: '#b88a5c', bucket: '#93b8a8', bucketIn: '#6f9486', rim: '#e8b84c', glove: '#d2604f', box: '#7fa7a3', fan: '#9fc0c4',
+    tin: '#d3dcd6', tinIn: '#9fb0a9', tinEdge: '#a9bcb6', steel: '#c9cfd3', grip: '#5b524c' });
   var SPENT = '#cfc6b8';
 
   function dot(ctx, x, y, r, color) {
@@ -272,6 +273,76 @@
         ink.line(ctx, ink.oval(0, 0, 10, 35), { closed: true, seed: 6, w: 2.2 });
         ink.line(ctx, [[0, -34], [6, -12], [6, 12], [0, 34]], { seed: 8, w: 1.2 });
         dot(ctx, 5, 0, 5, '#cfc2ae');
+      });
+    }
+  };
+
+  // ---- Funnel ----
+  // Cut open, so the marble can be seen on its way through: the back is painted under it and the walls over it.
+  art.funnel = {
+    behind: function (ctx, p) {
+      var w = MR.funnelWalls(p), X = p.x * G, Y = p.y * G, all = w.left.concat(w.right.slice().reverse()).map(function (q) { return [X + q[0], Y + q[1]]; });
+      [-58, 58].forEach(function (x, i) { bracket(ctx, X + x, Y + 20, 3 + i); });
+      ink.shape(ctx, all, COLOR.tin, { seed: 6, w: 1.4, pools: 7 });
+      ink.shape(ctx, ink.oval(X, Y, 76, 9), COLOR.tinIn, { seed: 12, w: 2, pools: 2 });
+    },
+    front: function (ctx, p) {
+      var w = MR.funnelWalls(p), X = p.x * G, Y = p.y * G;
+      function on(q) { return [X + q[0], Y + q[1]]; }
+      [w.left, w.right].forEach(function (side, i) {
+        var pts = side.map(on);
+        ink.line(ctx, pts, { seed: 4 + i, w: 10 }); ink.line(ctx, pts, { seed: 4 + i, w: 6, color: COLOR.tinEdge });
+      });
+      ink.line(ctx, ink.oval(X, Y, 78, 9, Math.PI, 0).reverse(), { seed: 9, w: 1.4 });
+      ink.line(ctx, ink.oval(X, Y + 26, 74, 8, Math.PI, 0), { seed: 10, w: 1.3, color: 'rgba(43,38,34,0.6)' });
+      ink.hatch(ctx, X + 48, Y + 36, -6, 7, -12, 3, 5, 6);
+    }
+  };
+
+  // ---- Revolver ----
+  function gunIn(ctx, p, v, fn) { // along the barrel, with the grip side down
+    ctx.save(); ctx.translate(p.x * G, p.y * G); ctx.scale(p.flip ? -1 : 1, 1);
+    var kick = v.kick || 0; ctx.rotate(-MR.rad(MR.gunAngle(v.swing || 0)) - kick * kick * 0.22); ctx.translate(-kick * kick * 9, 0);
+    fn(26 * MR.gunOpen(v.swing || 0)); ctx.restore();
+  }
+  art.revolver = {
+    behind: function (ctx, p) { bracket(ctx, p.x * G, p.y * G + 4, 5); dot(ctx, p.x * G, p.y * G, 22, COLOR.wood); },
+    live: function (ctx, p, v) {
+      var steel = v.shots > 0 || v.loaded ? COLOR.steel : SPENT;
+      gunIn(ctx, p, v, function (out) {
+        ctx.save(); ctx.translate(0, out);
+        // Grip, trigger and guard, hammer
+        ink.shape(ctx, [[-20, 9], [-31, 6], [-37, 12], [-39, 24], [-47, 41], [-45, 49], [-31, 51], [-27, 43], [-25, 32], [-17, 22]], COLOR.grip, { seed: 5, w: 2.6, pools: 3 });
+        dot(ctx, -32, 25, 3, COLOR.steel);
+        ink.line(ctx, [[-13, 16], [-11, 27], [-2, 32], [8, 28], [11, 16]], { seed: 7, w: 2.6 });
+        ink.line(ctx, [[-3, 16], [-1, 22], [-5, 27]], { seed: 8, w: 2.4 });
+        ink.shape(ctx, [[-24, -10], [-29, -17], [-37, -20], [-34, -13], [-31, -3], [-25, -1]], steel, { seed: 9, w: 2, pools: 1 });
+        // Frame, with the window the cylinder sits in
+        ink.shape(ctx, [[-28, -13], [22, -15], [22, 15], [12, 17], [-16, 18], [-28, 10]], steel, { seed: 11, w: 2.8, pools: 3 });
+        ink.shape(ctx, [[-17, -10], [17, -10], [17, 12], [-17, 12]], '#6d6a68', { seed: 12, w: 1.8, pools: 1 });
+        // Barrel with its rib, the rod under it and the front sight
+        ink.shape(ctx, [[20, -14], [66, -14], [67, 1], [20, 2]], steel, { seed: 13, w: 2.8, pools: 3 });
+        ink.shape(ctx, [[20, 2], [58, 2], [58, 7], [20, 8]], steel, { seed: 14, w: 2, pools: 1 });
+        ink.shape(ctx, [[56, -14], [65, -14], [65, -20], [61, -20]], '#e8863c', { seed: 15, w: 1.8, pools: 0 });
+        [28, 37, 46].forEach(function (x, i) { ink.line(ctx, [[x, -11], [x + 5, -11]], { seed: i + 3, w: 1.8 }); });
+        ink.line(ctx, [[24, -4], [62, -4]], { seed: 4, w: 1.2, color: 'rgba(255,255,250,0.8)' });
+        ink.shape(ctx, ink.oval(67, -6, 2.5, 6), '#38352f', { seed: 6, w: 1.6, pools: 0 });
+        ctx.restore();
+        if (out > 1) ink.line(ctx, [[14, 2], [14, out - 8]], { seed: 3, w: 3.5 });                    // the arm the cylinder swings on
+        ink.shape(ctx, ink.oval(-17, 0, 4, 14), '#4b4844', { seed: 8, w: 2, pools: 0 });              // its open end
+      });
+      if (!v.hidePips) shots(ctx, p.x * G + (p.flip ? 1 : -1) * 20, p.y * G + 88, v.shots);
+    },
+    over: function (ctx, p, v) { // the cylinder, in front of the marble inside it
+      var steel = v.shots > 0 || v.loaded ? COLOR.steel : SPENT, busy = v.loaded && v.swing > 0.02 && !v.ready, turn = busy ? v.tick * 0.28 : 0, i, y;
+      gunIn(ctx, p, v, function () {
+        ink.shape(ctx, [[-17, -14], [15, -15], [18, -11], [18, 11], [15, 15], [-17, 14]], steel, { seed: 16, w: 2.6, pools: 3 });
+        ctx.save(); ctx.beginPath(); ctx.rect(-14, -13, 32, 26); ctx.clip();
+        for (i = -1; i < 3; i++) {   // hollows round the cylinder, sliding by as it turns
+          y = -9 + i * 10 + (turn % 10);
+          ink.shape(ctx, [[18, y - 3], [2, y - 3], [-3, y], [2, y + 3], [18, y + 3]], '#8f959b', { seed: 5, w: 1.4, pools: 0 });
+        }
+        ctx.restore();
       });
     }
   };

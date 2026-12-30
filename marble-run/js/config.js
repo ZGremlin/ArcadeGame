@@ -40,6 +40,8 @@
     FERRIS_R: 92, FERRIS_RING: 70, FERRIS_SEATS: 8,
     FERRIS_SPEED: 75, FERRIS_EXIT: 55, FERRIS_TOSS: 200,  // degrees a second, where it lets go (from the top), how hard
     GLOVE_SPEED: 760, GLOVE_LIFT: 10, GLOVE_REACH: 1100,
+    GUN_SPEED: 800, GUN_LOW: -45, GUN_HIGH: 75, GUN_START: 20,   // how hard the revolver shoots, and how far down and up it aims (degrees)
+    GUN_TURN: 45, GUN_SWING: 240,                         // degrees a second: with the buttons, and at most
     FAN_LENGTH: 260, FAN_WIDTH: 46, FAN_SPEED: 1250, FAN_FADE: 320, FAN_GRIP: 5,
 
     // Run endings
