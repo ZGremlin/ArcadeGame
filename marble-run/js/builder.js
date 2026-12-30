@@ -106,7 +106,7 @@
 
   B.find = function (id) { return this.tower.pieces.filter(function (p) { return p.id === id; })[0] || null; };
   B.left = function (type) {
-    return (this.level.supply[type] || 0) - this.tower.pieces.filter(function (p) { return p.type === type; }).length;
+    return MR.supply(this.level, type) - this.tower.pieces.filter(function (p) { return p.type === type; }).length;
   };
 
   B.start = function () { return MR.startOf(this.tower, this.level); };   // null until the sandbox has a ball

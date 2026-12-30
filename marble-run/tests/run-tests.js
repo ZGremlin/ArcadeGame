@@ -3,7 +3,7 @@
 // Or one part at a time, side by side: node tests/run-tests.js pieces   (or: basics, joins, building, levels)
 'use strict';
 const path = require('path'), fs = require('fs'), J = path.join(__dirname, '..', 'js');
-['config', 'levels', 'pieces', 'machines', 'physics', 'scoring', 'tower', 'builder'].forEach(f => require(path.join(J, f + '.js')));
+['config', 'levels', 'pieces', 'machines', 'physics', 'scoring', 'shop', 'tower', 'builder'].forEach(f => require(path.join(J, f + '.js')));
 const MR = globalThis.MR, C = MR.config;
 let failed = 0;
 const only = process.argv[2], part = name => !only || only === name;
@@ -230,7 +230,7 @@ if (part('joins')) {
   check('missing the cup pays no multiplier', play({ pieces: [] }).ending === 'left' && play({ pieces: [{ type: 'pinwheel', id: 1, x: 2, y: 5, flip: false }] }).score < 1000);
   let off = 0; for (let a = -7; a <= 7; a += 0.01) off = Math.max(off, Math.abs(MR.sin(a) - Math.sin(a)), Math.abs(MR.cos(a) - Math.cos(a)));
   check('our own sine and cosine are accurate', off < 1e-8, off.toExponential(1));
-  const src = ['config', 'levels', 'pieces', 'machines', 'physics', 'scoring', 'tower'].map(f => fs.readFileSync(path.join(J, f + '.js'), 'utf8')).join('');
+  const src = ['config', 'levels', 'pieces', 'machines', 'physics', 'scoring', 'shop', 'tower'].map(f => fs.readFileSync(path.join(J, f + '.js'), 'utf8')).join('');
   check('no randomness or clock in movement or scoring', !/Math\.random|Date|performance/.test(src));
 }
 // 6. Building
@@ -338,6 +338,17 @@ if (part('building')) {
   const all = new MR.Builder({ pieces: [] }, box); Object.keys(MR.pieceTypes).forEach((t, i) => all.add(all.fitNear(t, 4 + (i % 6) * 14, 4 + Math.floor(i / 6) * 16)));
   MR.storage.saveTower(box, all.tower); check('all fifteen pieces, the ball and the cup save and load', all.tower.pieces.length === 17 && JSON.stringify(MR.storage.loadTower(box)) === snap(all), all.tower.pieces.length);
   MR.storage.saveTower(MR.levels[0], e.tower); check('a tower saves and loads unchanged', JSON.stringify(MR.storage.loadTower(MR.levels[0])) === snap(e));
+  // The shop
+  const shop = MR.shop, lv = MR.levels[1], bases = shop.kinds.map(t => shop.price(t, 0));
+  check('the shop sells every piece except the ball and the cup', Object.keys(MR.pieceTypes).filter(t => !MR.pieceTypes[t].fixture).every(t => shop.kinds.includes(t)) && shop.kinds.length === 15 && bases.every(n => n > 0));
+  check('each extra of a kind costs more than the last', shop.kinds.every(t => Array.from({ length: shop.most - 1 }, (_, i) => shop.price(t, i + 1) > shop.price(t, i)).every(Boolean)));
+  check('coins are paid for the cup and for new stars only', shop.earned('left', 9999, 0, 0) === 0 && shop.earned('stopped', 9999, 0, 0) === 0 && shop.earned('cup', 1814, 0, 3) === 168 && shop.earned('cup', 1814, 3, 3) === 18 && shop.earned('cup', 1814, 3, 1) === 18 && shop.earned('cup', 1e6, 3, 3) === 100 && shop.earned('cup', 10, 3, 3) === 5);
+  { const has = MR.supply(lv, 'ramp'), t = MR.freshTower(lv), b = new MR.Builder(t, lv); while (b.left('ramp') > 0) b.add(b.fitNear('ramp', 8, 12));
+    const full = b.left('ramp') === 0 && !b.fitNear('loop', 20, 5); lv.extra = { ramp: 1, loop: 1 };
+    const more = b.left('ramp') === 1 && !!b.add(b.fitNear('ramp', 14, 9)) && !!b.add(b.fitNear('loop', 24, 6));
+    MR.storage.saveExtra(lv); MR.storage.saveTower(lv, b.tower); lv.extra = {}; const without = MR.storage.loadTower(lv);
+    lv.extra = MR.storage.loadExtra(lv); const back = MR.storage.loadTower(lv); lv.extra = {};
+    check('a bought piece can be placed, and is there again next time', has === 3 && full && more && without === null && back && back.pieces.length === b.tower.pieces.length); }
 }
 // 7. Levels: an answer worth three stars exists for each, and always scores the same
 if (part('levels')) {

@@ -27,7 +27,7 @@
   function key(level, what) { return level.id === 'free' ? 'marble-run.' + what + '.v1' : 'marble-run.' + level.id + '.' + what + '.v1'; }
   // The sandbox has kept its first name, 'free'. Its page moved to a new name when it became empty: see oldPage.
   function towerKey(level) { return level.open ? 'marble-run.tower.v2' : key(level, 'tower'); }
-  var TESTS = 'marble-run.tests.v1', MUTE = 'marble-run.mute.v1', PLACE = 'marble-run.level.v1', ACTION = 'marble-run.camera.v1';
+  var TESTS = 'marble-run.tests.v1', MUTE = 'marble-run.mute.v1', PLACE = 'marble-run.level.v1', ACTION = 'marble-run.camera.v1', COINS = 'marble-run.coins.v1';
 
   // The sandbox used to begin with a starter tower, a start and a cup. If the player built something
   // there, bring it over with its ball and cup. An untouched starter makes way for the empty page.
@@ -58,7 +58,7 @@
       if (!type || !whole(p.x, 0, page.cols) || !whole(p.y, 0, page.rows) || !whole(p.id, 1, 1e9) || ids[p.id]) return false;
       ids[p.id] = true;
       used[p.type] = (used[p.type] || 0) + 1;
-      if (used[p.type] > (level.supply[p.type] || 0)) return false;
+      if (used[p.type] > MR.supply(level, p.type)) return false;
       if (p.type === 'ramp') return MR.rampShapes.some(function (s) { return s.w === p.w && s.h === p.h; });
       if (p.type === 'spring') return MR.springAngles.indexOf(p.tilt) >= 0;
       if (type.valid) return type.valid(p, page);
@@ -76,6 +76,15 @@
       return level.open ? oldPage(level) : null;
     },
     saveTower: function (level, t) { write(towerKey(level), t); },
+    // Pieces bought for a level, and coins (null before the shop's first day).
+    loadExtra: function (level) {
+      var was = read(key(level, 'extra')), extra = {};
+      if (was && !level.open) MR.shop.kinds.forEach(function (t) { if (whole(was[t], 1, MR.shop.most)) extra[t] = was[t]; });
+      return extra;
+    },
+    saveExtra: function (level) { write(key(level, 'extra'), level.extra); },
+    loadCoins: function () { var n = read(COINS); return whole(n, 0, 1e9) ? n : null; },
+    saveCoins: function (n) { write(COINS, n); },
     loadPlace: function () { return MR.level(read(PLACE)); },
     savePlace: function (level) { write(PLACE, level.id); },
     loadTests: function () { var n = read(TESTS); return whole(n, 0, C.TESTS) ? n : C.TESTS; },

@@ -99,15 +99,17 @@
         put(el.pieceMenu, (from.x + end.x) / 2, below + el.pieceMenu.offsetHeight < C.HEIGHT - 6 ? below : from.y - 20 - el.pieceMenu.offsetHeight);
       }
       if (!spot || !free) { spot = null; el.addMenu.hidden = true; } else if (!el.addMenu.hidden) placeAdd();
-      var many = TYPES.filter(function (t) { return builder.level.supply[t]; }).length > ONE_ROW;
+      var many = TYPES.filter(function (t) { return MR.supply(builder.level, t); }).length > ONE_ROW;
       var set = !builder.left('ball') && !builder.left('cup');   // both on the page: that tab has done its job
       if (set && kind === 'basics') kind = 'ramps';
       el.kind.basics.disabled = set;
       el.kinds.hidden = !many; el.addMenu.className = 'menu pieces' + (many ? ' many' : '');
-      KINDS.forEach(function (k) { el.kind[k].setAttribute('aria-pressed', String(k === kind)); });
+      function stocked(k) { return TYPES.some(function (t) { return MR.pieceTypes[t].group === k && MR.supply(builder.level, t); }); }
+      if (many && !stocked(kind)) kind = KINDS.filter(function (k) { return stocked(k) && !el.kind[k].disabled; })[0] || kind;
+      KINDS.forEach(function (k) { el.kind[k].setAttribute('aria-pressed', String(k === kind)); if (k !== 'basics') el.kind[k].disabled = !stocked(k); });
       TYPES.forEach(function (t) {
-        el.add[t].button.hidden = !builder.level.supply[t] || (MR.pieceTypes[t].fixture && !builder.left(t));
-        el.tray[t].button.hidden = !builder.level.supply[t] || (many && MR.pieceTypes[t].group !== kind);
+        el.add[t].button.hidden = !MR.supply(builder.level, t) || (MR.pieceTypes[t].fixture && !builder.left(t));
+        el.tray[t].button.hidden = !MR.supply(builder.level, t) || (many && MR.pieceTypes[t].group !== kind);
         var left = builder.left(t) - (carry && carry.from === null && carry.piece.type === t ? 1 : 0);
         showLeft(el.tray[t], t, left);
         el.tray[t].button.disabled = left <= 0 || game.running();

@@ -6,11 +6,14 @@
   function number(n) { return Math.round(n).toLocaleString('en-US'); }
 
   var scene = new MR.Scene($('board')), sound = new MR.Sound(MR.storage.loadMute());
+  MR.levels.forEach(function (l) { l.extra = MR.storage.loadExtra(l); });
   var level = MR.storage.loadPlace(), camera = new MR.Camera(MR.pageOf(level));
   var action = MR.storage.loadAction(!camera.calm);   // follow the marble up close?
   function savedTower() { return MR.storage.loadTower(level) || MR.freshTower(level); }
   var builder = new MR.Builder(savedTower(), level);
   var best = MR.storage.loadBest(level), stars = 0, tests = MR.storage.loadTests();
+  var coins = MR.storage.loadCoins(), pay = 0, shopOpen = false;   // pay: what the last run earned
+  if (coins === null) MR.storage.saveCoins(coins = MR.shop.opening(MR.levels.reduce(function (n, l) { return n + (l.targets ? MR.storage.loadStars(l) : 0); }, 0)));
   var recent = level.targets ? level : null, mapOpen = false;   // the level tab, and the page for picking one
   var mode = 'ready';             // 'ready' | 'running' | 'done'
   var practice = false;           // is this run a TEST?
@@ -61,6 +64,7 @@
   function showLens() {
     var free = mode !== 'running';
     $('action').setAttribute('aria-pressed', String(action)); $('action').querySelector('b').textContent = action ? 'on' : 'off';
+    $('go-shop').hidden = !level.targets; $('go-shop').disabled = !free; $('go-shop').innerHTML = 'Shop ' + MR.coin + number(coins);
     $('closer').disabled = !free || camera.goal.zoom >= C.MAX_ZOOM - 0.001;
     $('further').disabled = $('whole').disabled = !free || camera.goal.zoom <= camera.least() + 0.001;
   }
@@ -82,6 +86,7 @@
     if (mode === 'ready' && level.opening && builder.tower.pieces.length <= level.opening.length) return 'Press DROP to see where the marble goes, then build on from there';
     if (mode === 'ready' && !builder.start()) return 'Drag the ball onto the page, or click where it should go';
     if (mode === 'ready' && !builder.cup()) return 'Now place a cup to catch it, and build a way there';
+    if (mode === 'ready' && level.targets && MR.shop.kinds.every(function (t) { return builder.left(t) <= 0; })) return 'All your pieces are on the page. The shop has more';
     return mode === 'ready' ? 'Click an empty square to add a piece, or click a piece to change it' : '';
   }
   function showMode() {
@@ -105,6 +110,7 @@
     var next = MR.levels[MR.levels.indexOf(level) + 1];
     $('result-stars').innerHTML = level.targets && !practice ? starRow(stars) : '';
     $('result-goal').textContent = practice ? '' : MR.tipFor(level, stars, s);
+    $('result-coins').innerHTML = pay ? '+' + pay + MR.coin : ''; $('result-coins').hidden = !pay;
     $('result-next').hidden = !(stars && next && !practice);
     $('result-title').textContent = (practice ? 'Practice: ' : '') + ENDINGS[run.world.ending];
     if (practice) {
@@ -124,7 +130,7 @@
     if (mode === 'running' || !builder.start()) return;
     practice = asPractice;
     if (practice) { tests--; MR.storage.saveTests(tests); }
-    run = new MR.Run(builder.tower, level); stars = 0; clock = new MR.Clock(); flipWaiting = false; record = false;
+    run = new MR.Run(builder.tower, level); stars = 0; clock = new MR.Clock(); flipWaiting = false; record = false; pay = 0;
     parkMarble(); scene.startRun(); hideCard(); message = '';
     camera.whole();                           // where the view goes if the action camera is off
     mode = 'running'; showMode(); showScore(); sound.start();
@@ -134,6 +140,10 @@
       record = run.score.final > best;
       if (record) { best = run.score.final; MR.storage.saveBest(level, best); }
       stars = MR.starsFor(level, run.world.ending, run.score.final);
+      if (level.targets) {
+        pay = MR.shop.earned(run.world.ending, run.score.final, MR.storage.loadStars(level), stars);
+        coins += pay; MR.storage.saveCoins(coins);
+      }
       if (stars > MR.storage.loadStars(level)) { MR.storage.saveStars(level, stars); showLevels(); }
       tests = C.TESTS; MR.storage.saveTests(tests);
     }
@@ -145,8 +155,8 @@
   var game = {
     builder: builder, camera: camera, sound: sound,
     running: function () { return mode === 'running'; },
-    canBuild: function () { return mode !== 'running' && !mapOpen && camera.settled(); },
-    canLook: function () { return mode !== 'running' && !mapOpen; },
+    canBuild: function () { return mode !== 'running' && !mapOpen && !shopOpen && camera.settled(); },
+    canLook: function () { return mode !== 'running' && !mapOpen && !shopOpen; },
     action: function () { action = !action; MR.storage.saveAction(action); showLens(); },
     touched: function () { if (mode === 'done') clear(); },   // the player starts changing things again
     say: function (text) { message = text; messageUntil = performance.now() + (carrying() ? 1e9 : 2600); },
@@ -201,6 +211,7 @@
   }
   function openMap(on) {
     if (mode === 'running' || on === mapOpen) return;
+    openShop(false);
     if (on) { controls.cancel(); paintCards(); }
     mapOpen = on; $('map').hidden = !on; $('play').inert = $('bar').inert = $('lens').inert = on; $('lens').style.visibility = on ? 'hidden' : '';
     showLevels(); controls.refresh();
@@ -208,7 +219,7 @@
   }
   function visit(l) {
     if (mode === 'running') return;
-    openMap(false);
+    openMap(false); openShop(false);
     if (l === level) return;
     controls.cancel(); MR.storage.saveTower(level, builder.tower);
     level = l; if (l.targets) recent = l;
@@ -217,12 +228,29 @@
     scene.startRun(); scene.towerChanged(); message = ''; replan(); showLevels(); clear();
   }
 
+  // ---- The shop ----
+  var shop = new MR.ShopPage({
+    panel: $('shop'), level: function () { return level; }, coins: function () { return coins; },
+    spend: function (n) { coins -= n; MR.storage.saveCoins(coins); },
+    bought: function () { MR.storage.saveExtra(level); sound.wake(); sound.place(); showMode(); }
+  });
+  function openShop(on) {
+    if (on === shopOpen || (on && (mode === 'running' || !level.targets))) return;
+    if (on) controls.cancel();
+    shopOpen = on; $('play').inert = $('bar').inert = $('lens').inert = on;
+    if (on) shop.open(); else { shop.close(); $('go-shop').focus({ preventScroll: true }); $('go-shop').blur(); }
+    controls.refresh();
+  }
+
   // ---- Page set-up ----
   function press(b, action) {
     b.addEventListener('click', function (e) { if (e.detail) b.blur(); sound.wake(); action(); });
   }
   press($('go-free'), function () { visit(MR.levels[0]); });
   press($('go-level'), function () { if (recent) visit(recent); });
+  press($('go-shop'), function () { openShop(true); });
+  press(shop.done, function () { openShop(false); });
+  $('shop').addEventListener('click', function (e) { if (e.target === $('shop')) openShop(false); });
   press($('go-map'), function () { openMap(!mapOpen); });
   MR.levels.forEach(function (l) {   // one card per level; its picture is drawn when the page first opens
     if (!l.targets) return;
@@ -240,7 +268,7 @@
       var c = cards[id].firstChild; c.width = 424; c.height = 252; MR.levelPicture(c, MR.level(id));
     });
   }
-  root.addEventListener('keydown', function (e) { if (e.key === 'Escape' && mapOpen) openMap(false); });
+  root.addEventListener('keydown', function (e) { if (e.key === 'Escape') { if (shopOpen) openShop(false); else if (mapOpen) openMap(false); } });
   $('result-next').addEventListener('click', function (e) {
     e.stopPropagation(); visit(MR.levels[MR.levels.indexOf(level) + 1]);
   });
