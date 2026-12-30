@@ -209,14 +209,15 @@
   }
   function nameOf(l) { return MR.levels.indexOf(l) + '. ' + l.name; }
   function showLevels() {
-    var all = MR.levels.filter(function (l) { return l.targets; }), total = 0;
+    var all = MR.levels.filter(function (l) { return l.targets; }), total = 0, done = 0;
     all.forEach(function (l) {
-      var got = MR.storage.loadStars(l), c = cards[l.id]; total += got;
+      var got = MR.storage.loadStars(l), c = cards[l.id]; total += got; if (got) done++;
       c.lastChild.innerHTML = starRow(got); c.className = l === level ? 'here' : '';
       c.setAttribute('aria-label', nameOf(l) + ', ' + got + ' of 3 stars');
     });
     tab($('go-free'), MR.levels[0].name, '', !mapOpen && !level.targets);
-    tab($('go-map'), 'All levels', star(true) + '<b>' + total + ' of ' + all.length * 3 + '</b>', mapOpen);
+    tab($('go-map'), 'All levels', '<b>' + done + ' of ' + all.length + ' done</b>', mapOpen);   // levels, not stars: "0 of 90" read as 90 levels
+    $('page-stars').innerHTML = star(true) + ' ' + total + ' of ' + all.length * 3 + ' stars';
     $('go-map').setAttribute('aria-expanded', String(mapOpen));
     $('go-level').hidden = !recent;
     if (recent) tab($('go-level'), nameOf(recent), starRow(MR.storage.loadStars(recent)), !mapOpen && level === recent);
