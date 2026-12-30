@@ -83,7 +83,7 @@
     if (mode === 'running') {
       return run.world.flippers.length ? 'Press FLIPPER or Space to swing it' : '';
     }
-    if (mode === 'ready' && level.opening && builder.tower.pieces.length <= level.opening.length) return 'Press DROP to see where the marble goes, then build on from there';
+    if (mode === 'ready' && level.targets && !builder.tower.pieces.length) return 'Which pieces will get the marble into the cup? Drag them up from below';
     if (mode === 'ready' && !builder.start()) return 'Drag the ball onto the page, or click where it should go';
     if (mode === 'ready' && !builder.cup()) return 'Now place a cup to catch it, and build a way there';
     if (mode === 'ready' && level.targets && MR.shop.kinds.every(function (t) { return builder.left(t) <= 0; })) return 'All your pieces are on the page. The shop has more';
@@ -169,7 +169,7 @@
     flip: function () { if (mode === 'running') flipWaiting = true; },
     starter: function () {
       builder.replace(MR.freshTower(level));
-      game.say(level.targets ? 'Back to the beginning. Undo brings your pieces back.' : 'The page is empty. Undo brings everything back.');
+      game.say(level.targets ? 'All your pieces are back in the tray. Undo puts them back on the page.' : 'The page is empty. Undo brings everything back.');
     },
     mute: function () { sound.setMuted(!sound.muted); MR.storage.saveMute(sound.muted); showMute(); }
   };

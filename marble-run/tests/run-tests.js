@@ -267,7 +267,7 @@ if (part('building')) {
   // tower that can be built is safe to run.
   let seed = 12345; const rnd = n => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return Math.floor(seed / 4294967296 * n); };
   const page2 = () => ({ pieces: [P('ball', 2, 1), P('cup', 29, 14)].map((p, i) => Object.assign(p, { id: i + 1 })) });   // half the sandbox sessions begin with a ball and cup
-  let undoOk = true, legal = true, sameOrder = true, sameSpeed = true, deep = 0, crossed = 0, sag = 0, runs = 0, cups = 0; const ends = {};
+  let undoOk = true, legal = true, sameOrder = true, sameSpeed = true, deep = 0, crossed = 0, sag = 0, runs = 0, cups = 0, unready = 0; const ends = {};
   for (let g = 0; g < 400; g++) {
     const lv = g % 2 ? MR.levels[0] : MR.levels[(g / 2) % MR.levels.length], b = new MR.Builder(g % 4 === 1 ? page2() : g % 4 ? { pieces: [] } : MR.freshTower(lv), lv), states = [snap(b)], types = Object.keys(MR.pieceTypes);
     const big = g % 8 === 3, wide = big ? 96 : 32, tall = big ? 54 : 18;   // some sandbox builds sprawl over the whole big page
@@ -287,6 +287,8 @@ if (part('building')) {
     for (let i = 1; i < states.length; i++) { b.redo(); if (snap(b) !== states[i]) undoOk = false; }
     if (b.redo()) undoOk = false;
 
+    if (b.left('ball')) b.add(b.fitNear('ball', 2, 1));   // as in the game: a run needs a marble, and one only fits where there is room
+    if (!MR.startOf(b.tower, lv)) { unready++; continue; }
     const press = [200 + rnd(900), 1200 + rnd(900), 2200 + rnd(1500)], w = new MR.World(b.tower, lv);
     if (g % 3) { w.marble.vx = rnd(3000) - 1500; w.marble.vy = rnd(1500); }   // most of them start fast
     while (!w.ending) {
@@ -301,7 +303,7 @@ if (part('building')) {
   }
   check('undo and redo are exact in 400 random building sessions', undoOk);
   check('random building never breaks the rules', legal);
-  check('marbles never pass through anything in 400 random towers', deep === 0 && crossed === 0 && sag < 5.5, JSON.stringify(ends) + ', barrel wander ' + sag.toFixed(2) + ' px');
+  check('marbles never pass through anything in 400 random towers', deep === 0 && crossed === 0 && sag < 5.5 && unready === 0, JSON.stringify(ends) + ', barrel wander ' + sag.toFixed(2) + ' px');
   check('building in a different order gives the same score', sameOrder);
   check('random towers score the same at another screen speed', sameSpeed);
 
@@ -343,6 +345,9 @@ if (part('building')) {
   check('the shop sells every piece except the ball and the cup', Object.keys(MR.pieceTypes).filter(t => !MR.pieceTypes[t].fixture).every(t => shop.kinds.includes(t)) && shop.kinds.length === 15 && bases.every(n => n > 0));
   check('each extra of a kind costs more than the last', shop.kinds.every(t => Array.from({ length: shop.most - 1 }, (_, i) => shop.price(t, i + 1) > shop.price(t, i)).every(Boolean)));
   check('coins are paid for the cup and for new stars only', shop.earned('left', 9999, 0, 0) === 0 && shop.earned('stopped', 9999, 0, 0) === 0 && shop.earned('cup', 1814, 0, 3) === 168 && shop.earned('cup', 1814, 3, 3) === 18 && shop.earned('cup', 1814, 3, 1) === 18 && shop.earned('cup', 1e6, 3, 3) === 100 && shop.earned('cup', 10, 3, 3) === 5);
+  { const old = { pieces: [{ id: 1, type: 'ramp', x: 2, y: 3, w: 6, h: 2, flip: false }] }, built = { pieces: old.pieces.concat({ id: 2, type: 'ramp', x: 9, y: 9, w: 6, h: 1, flip: false }) };
+    MR.storage.saveTower(lv, old); const gone = MR.storage.loadTower(lv) === null; MR.storage.saveTower(lv, built);
+    check('an untouched old opening is cleared, but a page the player built is kept', gone && JSON.stringify(MR.storage.loadTower(lv)) === JSON.stringify(built)); }
   { const has = MR.supply(lv, 'ramp'), t = MR.freshTower(lv), b = new MR.Builder(t, lv); while (b.left('ramp') > 0) b.add(b.fitNear('ramp', 8, 12));
     const full = b.left('ramp') === 0 && !b.fitNear('loop', 20, 5); lv.extra = { ramp: 1, loop: 1 };
     const more = b.left('ramp') === 1 && !!b.add(b.fitNear('ramp', 14, 9)) && !!b.add(b.fitNear('loop', 24, 6));
@@ -389,17 +394,15 @@ if (part('levels')) {
     let same = 0; for (let i = 0; i < 100; i++) if (play(b.tower, a.press, i % 2 ? 60 : 0, l).key === one.key) same++;
     check('level "' + l.name + '" has a three-star answer, same score 100 times', legal && same === 100 && MR.starsFor(l, one.ending, one.score) === 3, one.score + ' points');
   });
-  MR.levels.slice(1).forEach(l => {
-    const b = new MR.Builder(MR.freshTower(l), l), r = play(b.tower, [], 0, l);
-    check('level "' + l.name + '" opens with legal pieces the marble hits, but not solved', b.tower.pieces.length > 0 && b.tower.pieces.every(p => b.fits(p) && b.left(p.type) >= 0) && r.touched === b.tower.pieces.length && r.ending !== 'cup');
-  });
+  const bare = MR.levels.slice(1).filter(l => MR.freshTower(l).pieces.length || play(MR.freshTower(l), [], 0, l).ending === 'cup');
+  check('every level starts with just the marble and the cup, and a plain drop misses', !bare.length, bare.map(l => l.name).join(', '));
   const names = MR.levels.map(l => l.id);
   check('thirty levels, all different, with rising targets', names.length === 31 && new Set(names).size === 31 && MR.levels.slice(1).every(l => l.targets[0] > 0 && l.targets[0] < l.targets[1]));
   check('no start is hidden by the score or the result strip', MR.levels.slice(1).every(l => { const k = l.size || 1, x = l.start.x / k, y = l.start.y / k; return x < 6 || (x <= 24 ? y >= 3 : y >= 4.5); }));
   const mouth = l => MR.cupForm(l.cup).mouth, size = l => l.size || 1, up = f => MR.levels.slice(2).every((l, i) => f(l, MR.levels[i + 1]));
   check('pages only ever get bigger, and cups only ever get narrower', up((l, before) => size(l) >= size(before) && mouth(l) <= mouth(before)));
-  { const l = MR.level('m-flick'), t = MR.freshTower(l); let wins = 0; for (let k = 1; k < 600; k += 3) if (play(t, [k], 0, l).ending === 'cup') wins++;
-    check('the flipper level is not won by a flip alone', wins === 0, wins + ' wins'); }
+  { const l = MR.level('m-flick'), t = { pieces: [{ id: 1, type: 'ramp', x: 2, y: 7, w: 6, h: 1, flip: false }, { id: 2, type: 'flipper', x: 8, y: 8, flip: false }] }; let wins = 0; for (let k = 1; k < 600; k += 3) if (play(t, [k], 0, l).ending === 'cup') wins++;
+    check('the flipper level is not won by a ramp and a flip alone', wins === 0, wins + ' wins'); }
   check('stars need the cup', MR.starsFor(MR.levels[1], 'left', 99999) === 0 && MR.starsFor(MR.levels[1], 'cup', 1) === 1);
 }
 // 8. The one-file copy matches the game

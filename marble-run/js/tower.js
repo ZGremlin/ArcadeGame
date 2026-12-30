@@ -65,6 +65,17 @@
       return true;
     });
   }
+  // Levels used to open with a piece or two in place. A saved page with just those, untouched, was not
+  // built by the player, so it makes way for the empty one. These are fingerprints of those pages.
+  var OPENINGS = {
+    'm-steps': 1715574657, 'm-longshot': 1721972274, 'm-sling': 98784886, 'm-bounce': -155090380, 'm-gap': 1716635744,
+    'm-breeze': -1625221503, 'm-tip': -1946108935, 'm-bend': -1961111516, 'm-flick': 752068108, 'm-slope': -204697506,
+    'm-punch': -358517219, 'm-balance': 1206521594, 'm-post': -1528428663, 'm-loop': -1108104215, 'm-wheel': -2139232249,
+    'm-hop': 234854720, 'm-stairs': -1069473230, 'm-gale': 1013716929, 'm-fair': 1891280349, 'm-road': 1211586299,
+    'm-climb': 370213131, 'm-relay': -979546668, 'm-cross': -2086588319, 'm-bridge': -1199340645, 'm-tower': -1731787358,
+    'm-roller': -1441243805, 'm-works': -668979387, 'm-express': 164502395, 'm-needle': -669142384, 'm-tour': -1146186081
+  };
+  function print(text) { for (var n = 0, i = 0; i < text.length; i++) n = (Math.imul(n, 31) + text.charCodeAt(i)) | 0; return n; }
   MR.storage = {
     loadBest: function (level) { var b = read(key(level, 'best')); return typeof b === 'number' && isFinite(b) ? b : 0; },
     saveBest: function (level, n) { write(key(level, 'best'), n); },
@@ -72,7 +83,7 @@
     saveStars: function (level, n) { write(key(level, 'stars'), n); },
     loadTower: function (level) {
       var t = read(towerKey(level));
-      if (usable(t, level) && (t.pieces.length || !level.opening)) return t;
+      if (usable(t, level) && print(JSON.stringify(t.pieces)) !== OPENINGS[level.id]) return t;
       return level.open ? oldPage(level) : null;
     },
     saveTower: function (level, t) { write(towerKey(level), t); },
