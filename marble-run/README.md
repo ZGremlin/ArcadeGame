@@ -2,6 +2,15 @@
 
 **To play:** double-click `index.html`. Nothing to install, and no internet needed.
 
+## The start menu
+
+- **New Game** starts from level 1. If there is anything to lose it asks first, then clears the stars, coins and everything built in the levels. The sandbox and the settings stay.
+- **Continue Game** goes back to the last level played, with its pieces where they were left.
+- **Sandbox Mode** opens the empty page with endless pieces.
+- **Settings** turns the sound on or off and picks the marble's color.
+- The **Menu** tab at the top left comes back here.
+- The game has no name yet. Once it does, put it in `MR.NAME` at the top of `js/config.js` and it appears above the buttons.
+
 ## Running
 
 - **DROP** is a scored run. **TEST** is practice without a score: 3 of them, refilled each time a DROP finishes.
@@ -35,7 +44,7 @@
 - Click a piece to move, rotate, flip or remove it. You can also just drag it. Dropping it on the tray removes it.
 - **Yellow dots** can be dragged: they aim cannons and slingshots, and a clicked ramp or straight has one at each end.
 - Click a **funnel** to pick one of its five shapes.
-- In the sandbox, click the cup to change its **Shape** (funnel, mug, goblet or bottle) and its size.
+- The sandbox's cup comes in **small, medium and large**. Pick one from the **Ball, cup** tab, or click the cup and choose there. Its menu also changes the **Shape** (funnel, mug, goblet or bottle).
 - Keys: **R** rotate, **F** flip, **Delete** remove, **Esc** cancel, **Ctrl+Z** undo, **Ctrl+Y** redo, **M** mute.
 - **Clear all** (or **Start over** in a level) goes back to the beginning. Undo returns yours.
 
@@ -71,9 +80,10 @@ Each level's best score, stars and tower are remembered in the browser.
 | `js/scoring.js` | Points and multiplier |
 | `js/tower.js` | Saving in the browser |
 | `js/builder.js` | Building rules, supply limits, undo and redo |
-| `js/ink.js`, `js/draw-pieces.js`, `js/draw-machines.js`, `js/draw.js` | Drawing: `ink.js` has the pencil lines, shading and lettering |
+| `js/ink.js`, `js/draw-pieces.js`, `js/draw-machines.js`, `js/draw.js` | Drawing: `ink.js` has the pencil lines, shading and brush lettering |
 | `js/camera.js` | Zooming, moving around the page and following the marble |
 | `js/sound.js` | Sounds, all made in code |
+| `js/menu.js` | The start menu and settings |
 | `js/controls.js` | Mouse, keyboard and buttons |
 | `js/main.js` | Ties it all together |
 | `make-one-file.js` | Packs the game into `../play-marble-run.html`, one file that is easy to share |
@@ -81,5 +91,5 @@ Each level's best score, stars and tower are remembered in the browser.
 
 ## Status
 
-Proof of concept done, plus round 1: three test levels, an easier flipper and the last-run line. The levels then got an opening piece each, a gentler third level, and a slim result strip that keeps the run in view. After that came the full set of twelve levels, then nine new pieces, a sandbox that starts empty and has endless pieces, and eight levels for the new pieces. The newest round added the straight, cups in four shapes and three sizes, zooming, a much bigger sandbox and the action camera. Then the levels were redone as thirty, in one steady climb, and got a shop for extra pieces. Most recently the opening pieces went: every level now starts with just the marble and the cup. The newest round gave the game its pencil look, turned the level list into pages, and added the funnel and the revolver.
+Proof of concept done, plus round 1: three test levels, an easier flipper and the last-run line. The levels then got an opening piece each, a gentler third level, and a slim result strip that keeps the run in view. After that came the full set of twelve levels, then nine new pieces, a sandbox that starts empty and has endless pieces, and eight levels for the new pieces. The newest round added the straight, cups in four shapes and three sizes, zooming, a much bigger sandbox and the action camera. Then the levels were redone as thirty, in one steady climb, and got a shop for extra pieces. Most recently the opening pieces went: every level now starts with just the marble and the cup. The newest round gave the game its pencil look, turned the level list into pages, and added the funnel and the revolver. After that came the start menu with its settings, cup sizes in the sandbox, and the earlier lettering back in place of the pencil writing.
 Next is a playtest with people who haven't seen it.

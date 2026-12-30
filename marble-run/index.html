@@ -4,13 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Marble Run</title>
-<meta name="claude:search" content="A hand-drawn marble run building game. Place ramps, curves, a ski jump, loops, pinwheels, springs, cannons, flippers, slingshots, boxing gloves, see-saws, tipping buckets, big wheels, funnels, fans and a revolver you aim and fire yourself on a grid, then drop a glass-blue marble and score as it runs to the cup. Has thirty levels with stars, an empty sandbox page with endless pieces, practice tests, coins to earn and a shop for extra pieces, undo, a follow camera and sound. Pencil and coloured pencil on cream paper, similar to a Rube Goldberg machine or pinball.">
+<meta name="claude:search" content="A hand-drawn marble run building game. Place ramps, curves, a ski jump, loops, pinwheels, springs, cannons, flippers, slingshots, boxing gloves, see-saws, tipping buckets, big wheels, funnels, fans and a revolver you aim and fire yourself on a grid, then drop a glass-blue marble and score as it runs to the cup. Opens on a start menu: new game, continue, sandbox and settings for sound and marble colour. Has thirty levels with stars, an empty sandbox page with endless pieces, practice tests, coins to earn and a shop for extra pieces, undo, a follow camera and sound. Coloured pencil on cream paper, similar to a Rube Goldberg machine or pinball.">
 <link rel="stylesheet" href="css/font.css">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
 <div id="stage">
   <div id="levels" role="group" aria-label="Where to play">
+    <button id="go-home" type="button">Menu</button>
     <button id="go-free" type="button">Sandbox</button>
     <button id="go-map" type="button" aria-expanded="false" aria-controls="map"></button>
     <button id="go-level" type="button"></button>
@@ -22,6 +23,7 @@
       <button id="whole" type="button" title="See the whole page (0)">Whole page</button>
     </div>
   </div>
+  <div id="home" role="dialog" aria-label="Start menu" tabindex="-1"></div>
   <div id="map" role="group" aria-label="Pick a level" hidden>
     <div id="cards"></div>
     <div id="pages">
@@ -44,6 +46,7 @@
     <button id="turn" type="button" title="R">Rotate</button>
     <button id="flip" type="button" title="F">Flip</button>
     <span id="shapes" role="group" aria-label="Shape" hidden></span>
+    <span id="sizes" role="group" aria-label="Cup size" hidden></span>
     <button id="length" type="button">Longer</button>
     <button id="remove" type="button" title="Delete">Remove</button>
   </div>
@@ -93,6 +96,7 @@
 <script src="js/draw.js"></script>
 <script src="js/camera.js"></script>
 <script src="js/sound.js"></script>
+<script src="js/menu.js"></script>
 <script src="js/controls.js"></script>
 <script src="js/main.js"></script>
 </body>

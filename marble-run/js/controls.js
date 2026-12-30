@@ -39,6 +39,7 @@
     var aiming = false;    // a finger or the mouse is pointing the revolver
     var spot = null;       // grid point the add menu is open for
     var kind = KINDS[0];   // the tray tab that is showing
+    var both = false;      // are the ball and the cup on the page?
 
     // ---- Helpers ----
     function place(e) {   // where in the window
@@ -97,6 +98,8 @@
         el.shapes.hidden = !shapes;
         if (shapes) { el.flip.hidden = el.turn.hidden = true; el.shape.forEach(function (s) { s.button.setAttribute('aria-pressed', String(s.to.spout === p.spout && (s.to.flip === p.flip || p.spout === 'straight'))); }); }
         el.turn.textContent = p.type === 'cup' ? 'Shape' : 'Rotate';
+        el.sizes.hidden = p.type !== 'cup';          // a cup shows its three sizes to pick from
+        if (p.type === 'cup') el.length.hidden = true;
         var to = MR.edits.length(p), sizes = MR.pieceTypes[p.type].sizes;
         if (to) el.length.textContent = sizes ? (to.size > (p.size || sizes[0]) ? 'Bigger' : 'Smaller') : to.w > p.w ? 'Longer' : 'Shorter';
         var b = MR.pieceBox(p), from = camera.toWindow(b.x0, b.y0), end = camera.toWindow(b.x1, b.y1), below = end.y + 20;
@@ -105,16 +108,18 @@
       }
       if (!spot || !free) { spot = null; el.addMenu.hidden = true; } else if (!el.addMenu.hidden) placeAdd();
       var many = TYPES.filter(function (t) { return MR.supply(builder.level, t); }).length > ONE_ROW;
-      var set = !builder.left('ball') && !builder.left('cup');   // both on the page: that tab has done its job
-      if (set && kind === 'basics') kind = 'ramps';
-      el.kind.basics.disabled = set;
+      var set = !builder.left('ball') && !builder.left('cup'), cup = builder.cup(), size = cup ? cup.size || 3 : 0;
+      if (set && !both && kind === 'basics') kind = 'ramps';     // both on the page: on to the ramps. The tab still changes the cup's size
+      both = set;
+      el.size.concat(el.cup).forEach(function (s) { s.button.setAttribute('aria-pressed', String(s.size === size)); });
       el.kinds.hidden = !many || game.barTaken(); el.addMenu.className = 'menu pieces' + (many ? ' many' : '');
       function stocked(k) { return TYPES.some(function (t) { return MR.pieceTypes[t].group === k && MR.supply(builder.level, t); }); }
       if (many && !stocked(kind)) kind = KINDS.filter(function (k) { return stocked(k) && !el.kind[k].disabled; })[0] || kind;
-      KINDS.forEach(function (k) { el.kind[k].setAttribute('aria-pressed', String(k === kind)); if (k !== 'basics') el.kind[k].disabled = !stocked(k); });
+      KINDS.forEach(function (k) { el.kind[k].setAttribute('aria-pressed', String(k === kind)); el.kind[k].disabled = !stocked(k); });
+      el.cup.forEach(function (s) { s.button.hidden = !many || kind !== 'basics' || !MR.supply(builder.level, 'cup'); s.button.disabled = game.running(); });
       TYPES.forEach(function (t) {
         el.add[t].button.hidden = !MR.supply(builder.level, t) || (MR.pieceTypes[t].fixture && !builder.left(t));
-        el.tray[t].button.hidden = !MR.supply(builder.level, t) || (many && MR.pieceTypes[t].group !== kind);
+        el.tray[t].button.hidden = !MR.supply(builder.level, t) || (many && MR.pieceTypes[t].group !== kind) || (many && t === 'cup');   // the tray has a cup of each size instead
         var left = builder.left(t) - (carry && carry.from === null && carry.piece.type === t ? 1 : 0);
         showLeft(el.tray[t], t, left);
         el.tray[t].button.disabled = left <= 0 || game.running();
@@ -169,12 +174,24 @@
       follow(); refresh(); sound.lift();
       game.say(MR.pieceTypes[piece.type].fixture ? 'Put it anywhere there is room' : 'R turns it, F flips it, Esc puts it back');
     }
+    function pickCup(size, click) {   // a cup of this size from the tray. There is only ever one, so it takes the old one's place
+      var old = builder.cup();
+      pickUp(old ? Object.assign({}, old, { size: size }) : Object.assign(MR.freshPiece('cup', 0, 0), { size: size }), old ? old.id : null, null, click);
+      carry.swap = !!old;
+    }
+    function resizeCup(size) {
+      var cup = builder.cup(), at;
+      if (carry || !cup) return;
+      at = camera.toWindow(cup.x * G, cup.y * G);
+      if (at.x < 80 || at.x > C.WIDTH - 80 || at.y < 40 || at.y > C.HEIGHT - 120) camera.look(cup.x * G, cup.y * G, camera.goal.zoom);
+      select(cup.id); attempt([{ size: size }]);
+    }
     function letGo() { carry = null; game.say(''); refresh(); }
     function putDown() {
       var c = carry, p = c.piece, placed;
       if (!inWindow(mouse)) {                     // dropped back on the tray
         letGo();
-        if (c.from !== null) { builder.remove(c.from); sound.lift(); }
+        if (c.from !== null && !c.swap) { builder.remove(c.from); sound.lift(); }
         return;
       }
       if (!c.ok) {
@@ -248,7 +265,8 @@
         else MR.edits.rampEnd(pull.was, pull.handle.high, mouse.x, mouse.y).slice(0, 5).some(function (o) { return builder.change(pull.handle.id, o.to); });
       } else if (carry) follow();
       else if (press && Math.hypot(mouse.sx - press.sx, mouse.sy - press.sy) > 6) {
-        if (press.type) pickUp(MR.freshPiece(press.type, 0, 0), null, null, false);
+        if (press.size) pickCup(press.size, false);
+        else if (press.type) pickUp(MR.freshPiece(press.type, 0, 0), null, null, false);
         else if (press.piece) pickUp(press.piece, press.piece.id, { x: press.x - press.piece.x * G, y: press.y - press.piece.y * G }, false);
         else { slide = { sx: press.sx, sy: press.sy }; press = null; closeAll(); }
       }
@@ -261,7 +279,7 @@
       if (slide) { slide = null; return; }
       if (pull) { pull = null; builder.end(); refresh(); return; }
       if (carry && !carry.click) { putDown(); return; }
-      if (!press || press.type) return;           // a click on the tray is handled by the button itself
+      if (!press || press.type || press.size) return;           // a click on the tray is handled by the button itself
       var was = press; press = null;
       if (was.piece) select(was.piece.id);
       else if (was.wasOpen) closeAll();
@@ -327,6 +345,21 @@
       ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (k) { el[g[0]].addEventListener(k, function () { game.turn(0); el[g[0]].blur(); }); });
     });
     el.shape.forEach(function (s) { button(s.button, function () { if (current()) attempt([s.to]); }); });
+    el.size.forEach(function (s) { button(s.button, function () { if (carry && carry.piece.type === 'cup') attempt([{ size: s.size }]); else resizeCup(s.size); }); });
+    el.cup.forEach(function (s) {
+      s.button.addEventListener('pointerdown', function (e) {
+        sound.wake();
+        if (e.button !== 0 || !e.isPrimary || !game.canBuild()) return;
+        e.preventDefault(); game.touched(); if (carry) letGo();
+        Object.assign(mouse, point(e)); press = { x: mouse.x, y: mouse.y, sx: mouse.sx, sy: mouse.sy, size: s.size };
+      });
+      button(s.button, function () {            // a plain click: changes the cup on the page, or the first one sticks to the mouse
+        press = null;
+        if (!game.canBuild() || carry) return;
+        game.touched();
+        if (builder.cup()) resizeCup(s.size); else pickCup(s.size, true);
+      });
+    });
     button(el.starter, function () { cancel(); game.touched(); game.starter(); kind = KINDS[0]; refresh(); });
     button(el.mute, game.mute);
     button(el.undo, function () { game.touched(); act.undo(); });

@@ -2,6 +2,7 @@
 (function (root) {
   'use strict';
   var MR = root.MR = root.MR || {};
+  MR.NAME = '';   // the game's name, shown on the start menu. Not decided yet, so it shows none
 
   MR.config = {
     // The window you look through, which is also the size of an ordinary page. Bigger pages: see MR.pageOf.
