@@ -128,6 +128,9 @@
     return MR.levels.filter(function (l) { return l.id === id; })[0] || MR.levels[0];
   };
 
+  // How many of a piece a level has: its own, and extras from the shop (level.extra, see shop.js).
+  MR.supply = function (level, type) { return (level.supply[type] || 0) + ((level.extra && level.extra[type]) || 0); };
+
   // How big a level's page is. size 2 is twice as wide and twice as tall as an ordinary page.
   MR.pageOf = function (level) {
     var k = (level && level.size) || 1;

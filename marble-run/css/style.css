@@ -89,6 +89,30 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
 #add-menu.many > div { display: flex; gap: 6px; }
 .menu .pieces button, #add-menu button { cursor: pointer; }
 
+/* The shop: a card over the play area. */
+.coin { width: 22px; height: 22px; fill: #f3bd45; stroke-width: 2.6; vertical-align: -4px; }
+.coin .rim { stroke-width: 1.8; fill: #fbe3a0; }
+#levels #lens #go-shop { background: #fdfaf0; gap: 5px; }
+#shop { position: absolute; left: 0; top: 48px; width: 1280px; height: 812px; display: grid; place-items: center; background: rgba(70, 58, 44, .45); z-index: 2; }
+#shop .card { width: 1010px; padding: 18px 26px 14px; background: var(--paper); border: 3.5px solid var(--ink); border-radius: 26px 20px 28px 18px / 20px 28px 18px 26px; box-shadow: 4px 7px 0 rgba(43, 38, 34, .7); }
+#shop .top { display: flex; align-items: center; gap: 22px; margin-bottom: 14px; }
+#shop h2 { margin: 0; font-size: 36px; font-weight: normal; line-height: 1; }
+#shop .coins { font-size: 34px; margin-left: auto; display: flex; align-items: center; gap: 7px; }
+#shop .coins .coin { width: 32px; height: 32px; }
+#shop .close { height: 50px; font-size: 28px; background: #1683e6; color: #fff; }
+#shop .goods { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
+#shop .good { cursor: pointer; height: 176px; padding: 9px 8px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; background: #fdfaf0; border: 2px solid var(--ink); border-radius: 15px 12px 17px 11px; }
+#shop .name { font-size: 24px; line-height: 1; }
+#shop .have { font-size: 18px; line-height: 1; height: 18px; color: #6d6154; }
+#shop .buy { display: flex; gap: 6px; }
+#shop .buy button { height: 44px; padding: 0 12px; font-size: 24px; border-width: 2px; box-shadow: none; display: flex; align-items: center; gap: 5px; }
+#shop .pay { background: #f8dd96; }
+#shop .pay:active:not(:disabled) { transform: none; }
+#shop .back { background: #f0e6d0; }
+#shop p { margin: 12px 0 0; font-size: 21px; text-align: center; color: #6d6154; }
+#result-coins { font-size: 26px; margin-left: 14px; }
+#result-coins .coin { margin-left: 4px; }
+
 /* A slim strip along the top, so the run and its pencil line stay in view. */
 #result { position: absolute; left: 600px; top: 2px; min-height: 76px; padding: 2px 22px; display: flex; align-items: center; gap: 24px; white-space: nowrap; text-align: center;
   background: #fdfaf0; border: 3.5px solid var(--ink); border-radius: 22px 16px 24px 14px / 16px 24px 14px 22px; box-shadow: 3px 5px 0 rgba(43, 38, 34, .7);
@@ -100,7 +124,8 @@ svg { width: 30px; height: 30px; fill: none; stroke: var(--ink); stroke-width: 3
 #result-sum { font-size: 20px; line-height: 1; color: #6d6154; }
 #result-score { font-size: 48px; line-height: .95; }
 #result.won #result-score { color: #1268ba; }
-#result-note { font-size: 26px; line-height: 1.1; color: #c8432f; }
+#result-top { font-size: 26px; line-height: 1.1; }
+#result-note { color: #c8432f; }
 #result-goal { font-size: 21px; color: #6d6154; }
 #result-next { height: 48px; font-size: 25px; padding: 0 16px; background: #1683e6; color: #fff; }
 @media (prefers-reduced-motion: reduce) { #result.show { transition: none; } }

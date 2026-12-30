@@ -15,6 +15,13 @@
 - Each level opens with a piece or two placed, so you can DROP right away and build on from there.
 - After a run, a pencil line shows where the marble went.
 
+## Coins and the shop
+
+- Reaching the cup in a scored run pays a coin for every 100 points (5 to 100 coins), and each new star pays 50. Misses and TEST runs pay nothing.
+- **Shop** (top row, in every level) sells extra pieces of all 15 kinds, including kinds the level doesn't come with. They stay yours in that level. Each extra of the same kind costs half as much again.
+- **Undo** beside a piece gives a full refund until you close the shop.
+- Every level can be beaten with three stars without buying anything. Coins only come from playing.
+
 ## The view
 
 - **+**, **−** and **Whole page** (top right) zoom, and so do the mouse wheel, the **+**, **−** and **0** keys, and a pinch. Drag an empty part of the page to move around.
@@ -53,6 +60,7 @@ Each level's best score, stars and tower are remembered in the browser.
 | File | What it does |
 | --- | --- |
 | `js/config.js` | Every number that shapes the feel: gravity, bounce, launch speeds, points |
+| `js/shop.js` | What extra pieces cost, what runs pay, and the shop's page |
 | `js/levels.js` | The sandbox and the levels: start, cup, pieces and star targets |
 | `js/pieces.js`, `js/machines.js` | The first five pieces, the nine later ones, and what each does |
 | `js/physics.js` | Marble movement |
@@ -69,5 +77,5 @@ Each level's best score, stars and tower are remembered in the browser.
 
 ## Status
 
-Proof of concept done, plus round 1: three test levels, an easier flipper and the last-run line. The levels then got an opening piece each, a gentler third level, and a slim result strip that keeps the run in view. After that came the full set of twelve levels, then nine new pieces, a sandbox that starts empty and has endless pieces, and eight levels for the new pieces. The newest round added the straight, cups in four shapes and three sizes, zooming, a much bigger sandbox and the action camera. Then the levels were redone as thirty, in one steady climb.
+Proof of concept done, plus round 1: three test levels, an easier flipper and the last-run line. The levels then got an opening piece each, a gentler third level, and a slim result strip that keeps the run in view. After that came the full set of twelve levels, then nine new pieces, a sandbox that starts empty and has endless pieces, and eight levels for the new pieces. The newest round added the straight, cups in four shapes and three sizes, zooming, a much bigger sandbox and the action camera. Then the levels were redone as thirty, in one steady climb, and got a shop for extra pieces.
 Next is a playtest with people who haven't seen it.
