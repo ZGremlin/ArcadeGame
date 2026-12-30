@@ -6,8 +6,8 @@
   var MR = root.MR;
   // Track is cheap. Launchers cost more, as a single cannon can save several pieces.
   var PRICES = {
-    ramp: 30, straight: 30, curve: 40, loop: 50, jump: 90,
-    spring: 120, flipper: 120, glove: 120, cannon: 250, sling: 250,
+    ramp: 30, straight: 30, curve: 40, loop: 50, funnel: 60, jump: 90,
+    spring: 120, flipper: 120, glove: 120, cannon: 250, sling: 250, revolver: 250,
     pinwheel: 150, seesaw: 60, bucket: 60, ferris: 80, fan: 80
   };
   var GIFT = 100, STAR = 50, CUP_LEAST = 5, CUP_MOST = 100, MOST = 9;   // MOST: extras of one kind in one level

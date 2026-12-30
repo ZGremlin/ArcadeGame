@@ -73,6 +73,10 @@
       this.tone('triangle', 260 + e.strength * 0.12, 150, 0.07, loud); this.tone('sine', 1900, 1500, 0.03, loud * 0.4);
     } else if (e.kind === 'knock') {
       for (i = 0; i < 7; i++) this.tone('square', 900 - i * 40, 700 - i * 40, 0.025, 0.07 * (1 - i / 8), i * (0.03 + i * 0.006));
+    } else if (e.kind === 'load') {              // the marble drops into the cylinder
+      this.tone('triangle', 520, 330, 0.06, 0.32); this.tone('sine', 2300, 2100, 0.04, 0.1);
+    } else if (e.kind === 'cock') {              // click-clack: ready to fire
+      this.tone('square', 1500, 900, 0.018, 0.12); this.puff(4200, 0.03, 0.3); this.tone('square', 980, 620, 0.025, 0.14, 0.09); this.puff(3000, 0.04, 0.35, 0.09);
     } else if (e.kind === 'catch' && type !== 'cannon') {
       if (type === 'bucket') { this.tone('triangle', 300, 170, 0.12, 0.4); this.tone('sine', 1150, 1080, 0.09, 0.07); }
       if (type === 'ferris') { this.tone('triangle', 460, 380, 0.07, 0.25); this.tone('sine', 920, 900, 0.1, 0.07, 0.05); }
@@ -95,6 +99,10 @@
       this.tone('square', 170, 90, 0.05, 0.14);
     } else if (e.kind === 'launch') {
       if (type === 'spring') { this.tone('triangle', 180, 720, 0.26, 0.4); this.tone('sine', 360, 1300, 0.2, 0.12, 0.02); }
+      if (type === 'revolver') {                 // a sharp crack, a thump, and the bang dying away
+        this.puff(9000, 0.07, 2); this.puff(2600, 0.3, 1.5); this.tone('square', 900, 90, 0.05, 0.3); this.tone('sine', 170, 42, 0.24, 0.95);
+        this.puff(1100, 0.55, 0.34, 0.1);
+      }
       if (type === 'cannon') { this.puff(1500, 0.42, 1.3); this.tone('sine', 150, 38, 0.36, 0.95); }
       if (type === 'sling') { this.tone('sawtooth', 330, 120, 0.16, 0.14); this.tone('triangle', 520, 190, 0.2, 0.42); this.puff(1800, 0.08, 0.35); }
       if (type === 'glove') { this.tone('triangle', 170, 60, 0.16, 0.8); this.tone('sine', 420, 880, 0.18, 0.12, 0.05); this.puff(1100, 0.07, 0.6); }

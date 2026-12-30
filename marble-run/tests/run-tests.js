@@ -12,12 +12,13 @@ const endless = {}; Object.keys(MR.pieceTypes).forEach(t => { if (!MR.pieceTypes
 const page = { id: 'page', name: 'Test page', start: { x: 2, y: 1 }, cup: { x: 29, y: 14 }, supply: endless }, from = (x, y) => Object.assign({}, page, { start: { x, y } });
 function check(name, ok, detail) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name + (detail ? '  (' + detail + ')' : '')); if (!ok) failed++; }
 
+function patience(w) { return !!w.gun() && w.waited % 240 === 239; }   // a player who fires a waiting revolver after a second
 function play(tower, presses, screenHz, level) {
   const run = new MR.Run(tower, level || page), clock = new MR.Clock(); let f = 0;
   while (!run.world.ending) {
     let n = 1;
     if (screenHz) n = clock.steps(typeof screenHz === 'function' ? screenHz(f++) : 1 / screenHz);
-    for (; n > 0 && !run.world.ending; n--) run.step((presses || []).includes(run.world.tick + 1));
+    for (; n > 0 && !run.world.ending; n--) run.step((presses || []).includes(run.world.tick + 1) || patience(run.world));
   }
   const w = run.world;
   return { ending: w.ending, score: run.score.final, mult: run.score.multiplier, tick: w.tick, world: w, touched: run.score.touched.length,
@@ -96,6 +97,8 @@ MR.springAngles.forEach(tilt => shapes.push(['spring', [{ type: 'spring', x: 16,
   shapes.push(['squeeze', [{ type: 'seesaw', x: 16, y: 9, flip }, { type: 'ramp', x: 13, y: 11, w: 6, h: 0, flip: false }]]);
   shapes.push(['squeeze', [{ type: 'seesaw', x: 16, y: 9, flip }, { type: 'ramp', x: 13, y: 7, w: 6, h: 0, flip: false }]]);
 });
+MR.funnelShapes.forEach(s => shapes.push(['funnel', [Object.assign({ type: 'funnel', x: 16, y: 8 }, s)]]));
+[false, true].forEach(flip => shapes.push(['revolver', [{ type: 'revolver', x: 16, y: 9, flip }]]));
 MR.cupShapes.forEach(shape => [1, 2, 3].forEach(size => shapes.push(['cup: ' + shape, [], { shape, size }])));
 [1, 4, 8].forEach(w => shapes.push(['straight', [{ type: 'straight', x: 16 - (w >> 1), y: 9, w }]]));
 
@@ -106,9 +109,9 @@ if (part('pieces')) shapes.forEach(([name, pieces, cup]) => {
   const cx = pieces.length ? 16 * 40 : page.cup.x * 40, cy = pieces.length ? 9 * 40 : page.cup.y * 40 + 40;
   const t = tally[name] = tally[name] || { shots: 0, hits: 0, deep: 0, crossed: 0, worst: 0 };
   for (let a = 0; a < 360; a += 10) for (let off = -100; off <= 100; off += 20) for (const speed of [C.MAX_SPEED, 9000]) for (const spent of [false, true]) {
-    if (spent && !['spring', 'cannon', 'flipper', 'sling', 'glove'].includes(name)) continue;
+    if (spent && !['spring', 'cannon', 'flipper', 'sling', 'glove', 'revolver'].includes(name)) continue;
     const w = new MR.World({ pieces }, place), r = a * Math.PI / 180, dx = Math.cos(r), dy = Math.sin(r);
-    if (spent) w.bodies.forEach(b => { b.shots = 0; });
+    if (spent) w.bodies.forEach(b => { b.shots = 0; if (b.piece && name === 'revolver') { b.swingMode = 'spent'; b.swing = MR.gunSwing((a % 120) - 45); b.bars = b.type.bars(b.piece, b.swing); } });   // an empty revolver stays where it last pointed
     w.marble = { x: cx - dx * 200 - dy * off, y: cy - dy * 200 + dx * off, vx: dx * speed, vy: dy * speed, spin: 0 };
     if (w.bodies.some(b => b.bars.some(s => depth(w.marble, s) > 0))) continue;
     t.shots++; let hit = false;
@@ -116,7 +119,7 @@ if (part('pieces')) shapes.forEach(([name, pieces, cup]) => {
     const swing = 1 + (a / 10 * 7 + off / 20 * 5 + 500) % 48;
     for (let i = 0; i < 480 && !w.ending; i++) {
       const x0 = w.marble.x, y0 = w.marble.y, held = w.held; w.events.length = 0;
-      w.step(i === swing || i === swing + 90);
+      w.step(i === swing || i === swing + 90 || patience(w));
       if (w.events.length && w.events.some(e => e.kind !== 'swing' && e.kind !== 'end')) hit = true;
       if (held || w.held) continue;             // resting inside the cannon on purpose
       w.bodies.forEach(b => { if (b.ignore) return; b.bars.forEach(s => {
@@ -137,6 +140,31 @@ if (part('joins')) {
   Object.keys(kinds).forEach(k => { const w = new MR.World({ pieces: [kinds[k]] }, page); let n = 0;
     while (!w.ending) { w.events.length = 0; w.step(false); n += w.events.filter(e => e.kind === 'launch').length; }
     check(k + ' launches exactly 2 times', n === 2, n + ', then: ' + w.ending); });
+  // Funnel: whatever drops into its mouth comes out of the end of its spout, never sticking inside or on the rim
+  { let stuck = 0, wrong = 0, shotsIn = 0; const big = Object.assign({}, page, { size: 2, start: { x: 20, y: 7 }, cup: { x: 62, y: 30 } });
+    MR.funnelShapes.forEach(s => { const out = s.spout === 'straight' ? 0 : (s.spout === 'bend' ? 80 : 40) * (s.flip ? -1 : 1);
+      for (let off = -76; off <= 76; off += 4) for (const [vx, vy] of [[0, 0], [0, 900], [80, 0], [-80, 0]]) {
+        const w = new MR.World({ pieces: [Object.assign({ id: 1, type: 'funnel', x: 20, y: 10 }, s)] }, big); w.marble.x += off; w.marble.vx = vx; w.marble.vy = vy; let done = false, went = false;
+        while (!w.ending) { w.step(false); const m = w.marble; if (m.y > 400 + 30 && m.y < 400 + 60 && Math.abs(m.x - 800) < 56) went = true;
+          if (went && !done && m.y > 400 + 178) { done = true; shotsIn++; if (Math.abs(m.x - 800 - out) > 30) wrong++; } }
+        if (w.ending !== 'left') stuck++;
+      } });
+    check('a funnel always lets the marble out of the end of its spout', stuck === 0 && wrong === 0 && shotsIn > 600, shotsIn + ' marbles, ' + stuck + ' stuck, ' + wrong + ' elsewhere'); }
+  check('clicking anywhere down the middle of a funnel picks it', MR.funnelShapes.every(f => { const q = Object.assign({ type: 'funnel', x: 20, y: 10 }, f), w = MR.funnelWalls(q), h = MR.pieceTypes.funnel.holds;
+    return h(q, 800, 404) && h(q, 800, 440) && h(q, 800, 480) && w.left.length === w.right.length && w.left.every((l, i) => i === 0 || i === w.left.length - 1 || h(q, 800 + (l[0] + w.right[i][0]) / 2, 400 + (l[1] + w.right[i][1]) / 2)) && !h(q, 700, 440) && !h(q, 800, 390); }));
+  // Revolver: catches, waits as long as it takes, shoots where it is aimed, both ways alike, twice
+  { const big = Object.assign({}, page, { size: 2, start: { x: 30, y: 7 }, cup: { x: 62, y: 1 } }), big2 = Object.assign({}, page, { start: { x: 4, y: 1 } });
+    const shoot = (flip, aim, wait) => { const w = new MR.World({ pieces: [{ id: 1, type: 'revolver', x: 30, y: 14, flip }] }, big);
+      while (!w.gun()) w.step(false); w.aimAt(1200 + (flip ? -1 : 1) * 1000 * MR.cos(MR.rad(aim)), 560 - 1000 * MR.sin(MR.rad(aim)));
+      for (let i = 0; i < wait; i++) w.step(false);
+      const still = !w.ending && !!w.gun(); w.step(true); const m = w.marble;
+      return { still, deg: Math.atan2(-m.vy, m.vx * (flip ? -1 : 1)) * 180 / Math.PI, x: (m.x - 1200) * (flip ? -1 : 1), y: m.y, shots: w.bodies[0].shots, free: !w.held }; };
+    const aims = [-45, -20, 0, 20, 45, 75], a = aims.map(d => shoot(false, d, 300)), b = aims.map(d => shoot(true, d, 300)), long = shoot(false, 30, 240 * 150);
+    check('the revolver shoots where the player points it, left and right alike', aims.every((d, i) => Math.abs(a[i].deg - d) < 0.6 && Math.abs(a[i].x - b[i].x) < 1e-6 && a[i].y === b[i].y && a[i].free && a[i].shots === 1), a.map(r => r.deg.toFixed(0)).join(', '));
+    check('it waits for the player for as long as they like', long.still && long.free);
+    const t = { pieces: [{ id: 1, type: 'revolver', x: 4, y: 5, flip: false }] }, once = (hz) => { const r = new MR.Run(t, big2), k = new MR.Clock(); let f = 0;
+      while (!r.world.ending) { for (let n = hz ? k.steps(1 / hz) : 1; n > 0 && !r.world.ending; n--) { r.world.turn = r.world.waited < 90 ? 1 : 0; r.step(r.world.waited === 200); } } return [r.score.final, r.world.tick, r.world.marble.x].join('|'); };
+    check('the same aim and shot always give the same score', once() === once() && once(30) === once() && once(144) === once()); }
   // Straight pieces: rolling on from, or onto, any other track without a hop or a jolt
   {
     const L = { id: 'j', size: 2, start: { x: 5, y: 2 }, supply: endless }, res = [], bad = [];
@@ -292,7 +320,7 @@ if (part('building')) {
     const press = [200 + rnd(900), 1200 + rnd(900), 2200 + rnd(1500)], w = new MR.World(b.tower, lv);
     if (g % 3) { w.marble.vx = rnd(3000) - 1500; w.marble.vy = rnd(1500); }   // most of them start fast
     while (!w.ending) {
-      const x0 = w.marble.x, y0 = w.marble.y, held = w.held; w.events.length = 0; w.step(press.includes(w.tick + 1));
+      const x0 = w.marble.x, y0 = w.marble.y, held = w.held; w.events.length = 0; w.step(press.includes(w.tick + 1) || patience(w));
       if (held || w.held) continue;
       w.bodies.forEach(q => { if (q.ignore) { const a = MR.aimOf(q.piece); sag = Math.max(sag, Math.abs((w.marble.x - q.piece.x * 40) * a.y - (w.marble.y - q.piece.y * 40) * a.x)); return; }
         q.bars.forEach(z => { if (depth(w.marble, z) > 0.1) deep++; if (crosses(x0, y0, w.marble.x, w.marble.y, z)) crossed++; }); });
@@ -338,11 +366,11 @@ if (part('building')) {
   check('an odd old start is ignored', old(Object.assign({ start: { x: 99, y: 'a' } }, mine)) === null);
   MR.storage.saveTower(box, { pieces: [] }); check('a cleared page stays cleared', MR.storage.loadTower(box).pieces.length === 0);
   const all = new MR.Builder({ pieces: [] }, box); Object.keys(MR.pieceTypes).forEach((t, i) => all.add(all.fitNear(t, 4 + (i % 6) * 14, 4 + Math.floor(i / 6) * 16)));
-  MR.storage.saveTower(box, all.tower); check('all fifteen pieces, the ball and the cup save and load', all.tower.pieces.length === 17 && JSON.stringify(MR.storage.loadTower(box)) === snap(all), all.tower.pieces.length);
+  MR.storage.saveTower(box, all.tower); check('all seventeen pieces, the ball and the cup save and load', all.tower.pieces.length === 19 && JSON.stringify(MR.storage.loadTower(box)) === snap(all), all.tower.pieces.length);
   MR.storage.saveTower(MR.levels[0], e.tower); check('a tower saves and loads unchanged', JSON.stringify(MR.storage.loadTower(MR.levels[0])) === snap(e));
   // The shop
   const shop = MR.shop, lv = MR.levels[1], bases = shop.kinds.map(t => shop.price(t, 0));
-  check('the shop sells every piece except the ball and the cup', Object.keys(MR.pieceTypes).filter(t => !MR.pieceTypes[t].fixture).every(t => shop.kinds.includes(t)) && shop.kinds.length === 15 && bases.every(n => n > 0));
+  check('the shop sells every piece except the ball and the cup', Object.keys(MR.pieceTypes).filter(t => !MR.pieceTypes[t].fixture).every(t => shop.kinds.includes(t)) && shop.kinds.length === 17 && bases.every(n => n > 0));
   check('each extra of a kind costs more than the last', shop.kinds.every(t => Array.from({ length: shop.most - 1 }, (_, i) => shop.price(t, i + 1) > shop.price(t, i)).every(Boolean)));
   check('coins are paid for the cup and for new stars only', shop.earned('left', 9999, 0, 0) === 0 && shop.earned('stopped', 9999, 0, 0) === 0 && shop.earned('cup', 1814, 0, 3) === 168 && shop.earned('cup', 1814, 3, 3) === 18 && shop.earned('cup', 1814, 3, 1) === 18 && shop.earned('cup', 1e6, 3, 3) === 100 && shop.earned('cup', 10, 3, 3) === 5);
   { const old = { pieces: [{ id: 1, type: 'ramp', x: 2, y: 3, w: 6, h: 2, flip: false }] }, built = { pieces: old.pieces.concat({ id: 2, type: 'ramp', x: 9, y: 9, w: 6, h: 1, flip: false }) };

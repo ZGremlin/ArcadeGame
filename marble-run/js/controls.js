@@ -26,7 +26,7 @@
     return [{ kind: 'end', id: p.id, high: true, x: s.ax, y: s.ay }, { kind: 'end', id: p.id, high: false, x: s.bx, y: s.by }];
   }
 
-  // game: { builder, camera, sound, canBuild, touched, say, drop, test, stop, flip, starter, mute, running }
+  // game: { builder, camera, sound, canBuild, touched, say, drop, test, stop, flip, turn, aimAt, starter, mute, running }
   MR.Controls = function (game, el) {
     var builder = game.builder, sound = game.sound, camera = game.camera;
     var mouse = { x: -99, y: -99, sx: -99, sy: -99, inside: false };   // on the page, and in the window (sx, sy)
@@ -36,6 +36,7 @@
     var carry = null;      // { piece, from (id or null), grab, click (stuck to the mouse until clicked), ok }
     var press = null;      // a mouse press that may turn into a click or a drag
     var pull = null;       // a yellow dot being dragged: { handle, was }
+    var aiming = false;    // a finger or the mouse is pointing the revolver
     var spot = null;       // grid point the add menu is open for
     var kind = KINDS[0];   // the tray tab that is showing
 
@@ -66,6 +67,7 @@
     function pieceAt(q) {
       var best = null, near = reach(13), f;
       builder.tower.pieces.forEach(function (p) {
+        if (MR.pieceTypes[p.type].holds && MR.pieceTypes[p.type].holds(p, q.x, q.y)) { near = 0; best = p; }
         if (Math.abs(q.x - p.x * G) > 420 || Math.abs(q.y - p.y * G) > 420) return;
         if (p.type === 'cup' && (f = MR.cupForm(p)) && Math.abs(q.x - p.x * G) < f.mouth - 4 && q.y > p.y * G && q.y < p.y * G + f.low) { near = 0; best = p; }   // it is hollow
         MR.pieceTypes[p.type].bars(p, 0).forEach(function (s) {
@@ -91,6 +93,9 @@
         el.flip.hidden = !MR.edits.flip(p);
         el.turn.hidden = !MR.edits.turns(p).length;
         el.length.hidden = !MR.edits.length(p);
+        var shapes = MR.pieceTypes[p.type].shapes;   // a funnel shows its five shapes to pick from instead
+        el.shapes.hidden = !shapes;
+        if (shapes) { el.flip.hidden = el.turn.hidden = true; el.shape.forEach(function (s) { s.button.setAttribute('aria-pressed', String(s.to.spout === p.spout && (s.to.flip === p.flip || p.spout === 'straight'))); }); }
         el.turn.textContent = p.type === 'cup' ? 'Shape' : 'Rotate';
         var to = MR.edits.length(p), sizes = MR.pieceTypes[p.type].sizes;
         if (to) el.length.textContent = sizes ? (to.size > (p.size || sizes[0]) ? 'Bigger' : 'Smaller') : to.w > p.w ? 'Longer' : 'Shorter';
@@ -103,7 +108,7 @@
       var set = !builder.left('ball') && !builder.left('cup');   // both on the page: that tab has done its job
       if (set && kind === 'basics') kind = 'ramps';
       el.kind.basics.disabled = set;
-      el.kinds.hidden = !many; el.addMenu.className = 'menu pieces' + (many ? ' many' : '');
+      el.kinds.hidden = !many || game.barTaken(); el.addMenu.className = 'menu pieces' + (many ? ' many' : '');
       function stocked(k) { return TYPES.some(function (t) { return MR.pieceTypes[t].group === k && MR.supply(builder.level, t); }); }
       if (many && !stocked(kind)) kind = KINDS.filter(function (k) { return stocked(k) && !el.kind[k].disabled; })[0] || kind;
       KINDS.forEach(function (k) { el.kind[k].setAttribute('aria-pressed', String(k === kind)); if (k !== 'basics') el.kind[k].disabled = !stocked(k); });
@@ -145,6 +150,7 @@
     function middle(p) {
       if (p.type === 'curve') return { x: (p.flip ? -1 : 1) * p.size * G / 3, y: p.size * G * 2 / 3 };
       if (p.type === 'cup') return { x: 0, y: 50 };
+      if (p.type === 'funnel') return { x: 0, y: 60 };
       if (p.type === 'loop') return { x: 0, y: -p.size * G };
       if (p.type === 'jump') return { x: (p.flip ? -1 : 1) * 100, y: 70 };
       if (p.type === 'straight') return { x: p.w * G / 2, y: 0 };
@@ -216,6 +222,7 @@
       }
       if (e.button !== 0 || pinch || !e.isPrimary) return;
       Object.assign(mouse, point(e));
+      if (game.aimAt(mouse.x, mouse.y)) { e.preventDefault(); aiming = true; return; }
       if (!game.canBuild()) return;
       e.preventDefault(); game.touched();
       if (carry) { putDown(); return; }
@@ -232,6 +239,7 @@
       if (pinch) { movePinch(); return; }
       if (!e.isPrimary) return;
       Object.assign(mouse, point(e)); mouse.inside = e.target === el.canvas;
+      if (aiming) { aiming = game.aimAt(mouse.x, mouse.y); return; }
       if (slide) {
         camera.pan(mouse.sx - slide.sx, mouse.sy - slide.sy); slide = { sx: mouse.sx, sy: mouse.sy };
         Object.assign(mouse, camera.toPage(mouse.sx, mouse.sy));
@@ -249,6 +257,7 @@
     root.addEventListener('pointerup', function (e) {
       if (lift(e)) return;
       Object.assign(mouse, point(e));
+      if (aiming) { aiming = false; return; }
       if (slide) { slide = null; return; }
       if (pull) { pull = null; builder.end(); refresh(); return; }
       if (carry && !carry.click) { putDown(); return; }
@@ -259,6 +268,7 @@
       else openAdd(mouse);
     });
     root.addEventListener('pointercancel', function (e) {
+      aiming = false;
       if (lift(e)) return;
       press = slide = null; if (pull) { pull = null; builder.end(); } if (carry) letGo(); refresh();
     });
@@ -273,7 +283,7 @@
       return true;
     }
     function startPinch() {
-      press = slide = null;
+      press = slide = null; aiming = false;
       if (pull) { builder.change(pull.handle.id, pull.was); pull = null; builder.end(); }
       if (carry) letGo();
       pinch = span() || {}; closeAll();
@@ -310,6 +320,13 @@
     button(el.stop, game.stop);
     el.swing.addEventListener('pointerdown', function (e) { if (e.button === 0) game.flip(); });   // at once, not when the finger lifts
     el.swing.addEventListener('click', function (e) { if (e.detail) el.swing.blur(); else game.flip(); });   // Enter on the keyboard
+    el.fire.addEventListener('pointerdown', function (e) { if (e.button === 0) game.flip(); });
+    el.fire.addEventListener('click', function (e) { if (e.detail) el.fire.blur(); else game.flip(); });
+    [['gun-up', 1], ['gun-down', -1]].forEach(function (g) {   // turns for as long as it is held
+      el[g[0]].addEventListener('pointerdown', function (e) { if (e.button === 0) { sound.wake(); game.turn(g[1]); } });
+      ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (k) { el[g[0]].addEventListener(k, function () { game.turn(0); el[g[0]].blur(); }); });
+    });
+    el.shape.forEach(function (s) { button(s.button, function () { if (current()) attempt([s.to]); }); });
     button(el.starter, function () { cancel(); game.touched(); game.starter(); kind = KINDS[0]; refresh(); });
     button(el.mute, game.mute);
     button(el.undo, function () { game.touched(); act.undo(); });
@@ -344,6 +361,7 @@
         return;
       }
       var k = e.key.toLowerCase(), ctrl = e.ctrlKey || e.metaKey;
+      if (game.running() && (k === 'arrowup' || k === 'arrowdown')) { e.preventDefault(); game.turn(k === 'arrowup' ? 1 : -1); return; }
       if (k === 'm' && !ctrl) { game.mute(); return; }
       if (!ctrl && (k === '+' || k === '=')) { zoomBy(1.5); return; }
       if (!ctrl && k === '-') { zoomBy(1 / 1.5); return; }
@@ -358,7 +376,9 @@
       else if (k === 'f') act.flip();
       else if ((k === 'delete' || k === 'backspace') && current()) { e.preventDefault(); act.remove(); }
     });
-    root.addEventListener('keyup', function (e) { if (e.code === 'Space' && game.running()) e.preventDefault(); });
+    root.addEventListener('keyup', function (e) {
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') game.turn(0);
+      if (e.code === 'Space' && game.running()) e.preventDefault(); });
 
     this.refresh = refresh;
     this.cancel = cancel;

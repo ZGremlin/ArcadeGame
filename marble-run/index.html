@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Marble Run</title>
-<meta name="claude:search" content="A hand-drawn marble run building game. Place ramps, curves, a ski jump, loops, pinwheels, springs, cannons, flippers, slingshots, boxing gloves, see-saws, tipping buckets, big wheels and fans on a grid, then drop a glass-blue marble and score as it runs to the cup. Has thirty levels with stars, an empty sandbox page with endless pieces, practice tests, coins to earn and a shop for extra pieces, undo, a follow camera and sound. Watercolour and ink on cream paper, similar to a Rube Goldberg machine or pinball.">
+<meta name="claude:search" content="A hand-drawn marble run building game. Place ramps, curves, a ski jump, loops, pinwheels, springs, cannons, flippers, slingshots, boxing gloves, see-saws, tipping buckets, big wheels, funnels, fans and a revolver you aim and fire yourself on a grid, then drop a glass-blue marble and score as it runs to the cup. Has thirty levels with stars, an empty sandbox page with endless pieces, practice tests, coins to earn and a shop for extra pieces, undo, a follow camera and sound. Pencil and coloured pencil on cream paper, similar to a Rube Goldberg machine or pinball.">
 <link rel="stylesheet" href="css/font.css">
 <link rel="stylesheet" href="css/style.css">
 </head>
@@ -22,7 +22,14 @@
       <button id="whole" type="button" title="See the whole page (0)">Whole page</button>
     </div>
   </div>
-  <div id="map" role="group" aria-label="Pick a level" hidden></div>
+  <div id="map" role="group" aria-label="Pick a level" hidden>
+    <div id="cards"></div>
+    <div id="pages">
+      <button id="page-back" type="button"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M20 6 9 16l11 10"/></svg>Back</button>
+      <span id="page-name" role="status"></span>
+      <button id="page-next" type="button">Next<svg viewBox="0 0 32 32" aria-hidden="true"><path d="m12 6 11 10-11 10"/></svg></button>
+    </div>
+  </div>
   <div id="shop" role="dialog" aria-label="Shop" hidden></div>
   <div id="play">
   <canvas id="board" aria-label="Marble run play area"></canvas>
@@ -36,6 +43,7 @@
     <button id="move" type="button">Move</button>
     <button id="turn" type="button" title="R">Rotate</button>
     <button id="flip" type="button" title="F">Flip</button>
+    <span id="shapes" role="group" aria-label="Shape" hidden></span>
     <button id="length" type="button">Longer</button>
     <button id="remove" type="button" title="Delete">Remove</button>
   </div>
@@ -48,9 +56,9 @@
   </div>
   </div>
   <div id="bar">
-    <button id="drop" type="button" title="A scored run">DROP</button>
+    <button id="drop" type="button" title="A scored run"><span>DROP</span></button>
     <button id="test" type="button"><span>TEST</span><span class="dots"><i></i><i></i><i></i></span></button>
-    <button id="stop" type="button">STOP</button>
+    <button id="stop" type="button"><span>STOP</span></button>
     <div id="kinds" role="group" aria-label="Kinds of piece">
       <button id="kind-basics" type="button">Ball, cup</button>
       <button id="kind-ramps" type="button">Ramps</button>
@@ -58,7 +66,12 @@
       <button id="kind-move" type="button">Movers</button>
     </div>
     <div id="tray" class="pieces" role="group" aria-label="Pieces left"></div>
-    <button id="swing" type="button" title="Swing the flipper (Space)" hidden>FLIPPER</button>
+    <button id="swing" type="button" title="Swing the flipper (Space)" hidden><span>FLIPPER</span></button>
+    <div id="gun" role="group" aria-label="Revolver" hidden>
+      <button id="gun-down" type="button" title="Aim down (down arrow)" aria-label="Aim down"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M6 11 16 22l10-11"/></svg></button>
+      <button id="fire" type="button" title="Fire (Space)"><span>FIRE</span></button>
+      <button id="gun-up" type="button" title="Aim up (up arrow)" aria-label="Aim up"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M6 21 16 10l10 11"/></svg></button>
+    </div>
     <button id="undo" class="icon" type="button" title="Undo (Ctrl+Z)" aria-label="Undo"><svg viewBox="0 0 32 32"><path d="M12 6 5 13l7 7M6 13h13c10 0 10 13 0 13h-6"/></svg></button>
     <button id="redo" class="icon" type="button" title="Redo (Ctrl+Y)" aria-label="Redo"><svg viewBox="0 0 32 32"><path d="m20 6 7 7-7 7M26 13H13C3 13 3 26 13 26h6"/></svg></button>
     <button id="starter" type="button" title="Take everything off the page">Clear<br>all</button>
